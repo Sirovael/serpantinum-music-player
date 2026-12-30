@@ -2,7 +2,18 @@
 
 **Download music and play it**, without leaving the shell. Search YouTube, click download, and the song is saved as an audio file in your Music folder. Sort your songs into playlists and play them offline, all in the look of Serpantinum's Material widgets.
 
-![The player with downloads, and its desktop widgets](preview.png)
+![The player playing a song, with the sound drawn around the cover](preview.png)
+
+| | |
+| --- | --- |
+| ![The home page](screenshots/home.png) | ![The player in the colours of another wallpaper](screenshots/colours.png) |
+| Home: your songs, last played and most played | The colours follow your wallpaper |
+| ![Lyrics that follow the song](screenshots/lyrics.png) | ![The settings page with eight looks](screenshots/options.png) |
+| Lyrics that follow the song | 8 looks and 60 settings |
+
+<img src="screenshots/mini.png" alt="The mini player under the bar" width="260">
+
+The mini player, under its bar button.
 
 ## Downloading music
 
