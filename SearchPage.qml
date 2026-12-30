@@ -36,6 +36,46 @@ Item {
             onAccepted: value => root.main.search(value)
             onHasErrorChanged: if (hasError) triggerShake()
             Component.onCompleted: text = root.main.query
+            // Searches also come from the launcher and from key bindings
+            Connections {
+                target: root.main
+                function onQueryChanged() { if (input.text.trim() !== root.main.query) input.text = root.main.query; }
+            }
+        }
+
+        // Over the songs of a YouTube playlist
+        RowLayout {
+            id: whole
+            readonly property int missing: root.main.results.filter(item => !root.main.byId[item.id]).length
+            Layout.fillWidth: true
+            visible: root.main.listName !== "" && root.main.results.length > 0
+            spacing: root.plugin.s(10)
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                PluginText {
+                    Layout.fillWidth: true
+                    text: root.main.listName
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    font.pixelSize: root.look.f(15)
+                    font.weight: Font.Black
+                }
+                PluginText {
+                    text: root.main.countText(root.main.results.length)
+                    color: root.look.sub
+                    font.pixelSize: root.look.f(12)
+                }
+            }
+            WideButton {
+                owner: root.plugin
+                accent: true
+                visible: whole.missing > 0 && root.main.busyJobs.length === 0
+                icon: Icons.download
+                text: root.plugin.t("download_all", "Download all")
+                onClicked: root.main.downloadAll()
+            }
         }
 
         Item {

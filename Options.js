@@ -48,9 +48,12 @@ const sections = [
         { key: "size", type: "pick", initial: "player", choices: ["mini", "player", "large"] },
         { key: "side", type: "pick", initial: "left", choices: ["left", "right"] },
         { key: "songsView", type: "pick", initial: "list", choices: ["list", "grid"] },
+        { key: "songsSort", type: "pick", initial: "new", choices: ["new", "title", "artist", "most", "recent", "long"] },
+        { key: "songsBack", type: "switch", initial: false },
         { key: "rows", type: "pick", initial: "normal", choices: ["compact", "normal", "roomy"] },
         { key: "textSize", type: "slider", initial: 100, min: 85, max: 130, step: 5, unit: "%" },
         { key: "seek", type: "pick", initial: "wave", choices: ["wave", "line", "blocks"] },
+        { key: "timeLeft", type: "switch", initial: false },
         { key: "showVolume", type: "switch", initial: true },
         { key: "startTab", type: "pick", initial: "last", choices: ["last", "home", "search", "songs", "playlists", "playing"] }
     ] },
@@ -65,7 +68,8 @@ const sections = [
         { key: "barScroll", type: "pick", initial: "volume", choices: ["volume", "songs", "none"] },
         { key: "barHide", type: "switch", initial: false },
         { key: "inPanel", type: "switch", initial: false },
-        { key: "osd", type: "switch", initial: false }
+        { key: "osd", type: "switch", initial: false },
+        { key: "osdDownloads", type: "switch", initial: true }
     ] },
     { id: "sound", icon: 0xF0EA2, options: [
         { key: "bassGain", type: "slider", initial: 0, min: -10, max: 10, step: 1, unit: "dB" },
@@ -77,6 +81,7 @@ const sections = [
     ] },
     { id: "downloads", icon: 0xF01DA, options: [
         { key: "folder", type: "text", initial: "" },
+        { key: "tidyNames", type: "switch", initial: true },
         { key: "format", type: "pick", initial: "best", choices: ["best", "m4a", "mp3"] },
         { key: "results", type: "slider", initial: 20, min: 10, max: 50, step: 5, unit: "" },
         { key: "atOnce", type: "slider", initial: 2, min: 1, max: 6, step: 1, unit: "" }

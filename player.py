@@ -29,6 +29,7 @@ AUDIO = {".mp3", ".m4a", ".opus", ".ogg", ".oga", ".flac", ".wav", ".aac", ".wma
 MPRIS = ("/usr/lib/mpv-mpris/mpris.so", "/usr/lib/mpv/scripts/mpris.so", "/etc/mpv/scripts/mpris.so",
          "/usr/share/mpv/scripts/mpris.so", "/usr/lib64/mpv/mpris.so")
 LYRICS = "https://lrclib.net/api/"
+PLAYLIST = re.compile(r"youtube\.com/playlist\?\S*?\blist=([\w-]{10,})")
 LINK = re.compile(r"(?:youtube\.com/\S*?[?&]v=|youtube\.com/shorts/|youtu\.be/)([\w-]{11})")
 NOISE = re.compile(
     r"\s*[\(\[【]\s*(?:the\s+)?(?:official|offical|lyrics?|lyric video|audio|video|music video|visuali[sz]er|clip officiel|"
@@ -77,6 +78,19 @@ def split_name(title, channel):
         if plain(parts[1]) == plain(artist):
             return parts[0], parts[1]
         return parts[1], parts[0]
+    return song, artist
+
+
+def tidy(title, artist):
+    """The names a song goes by: without "(Official Video)", and without the artist in front of the title."""
+    song = NOISE.sub("", title).strip(" -–|") or title
+    parts = re.split(r"\s+[-–—]\s+", song, maxsplit=1)
+    if artist and len(parts) == 2 and all(parts):
+        if parts[0].casefold() == artist.casefold():
+            return parts[1], artist
+        # "One & Two - Song" by "One": the title knows more
+        if re.search(r"(?<!\w)" + re.escape(artist) + r"(?!\w)", parts[0], re.I):
+            return parts[1], parts[0]
     return song, artist
 
 
@@ -149,6 +163,7 @@ class Library:
         self.ids = read_json(self.ids_file, {})
         self.lists = read_json(self.lists_file, [])
         self.songs = {}
+        self.tidy = True
         self.lock = asyncio.Lock()
         self.ready = asyncio.Event()
 
@@ -204,11 +219,19 @@ class Library:
                 return path, await self.probe(path, stat)
 
         new = [(p, s) for p, s in found.items() if self.seen.get(p, {}).get("stamp") != [s.st_mtime, s.st_size]]
-        for path, song in await asyncio.gather(*(look(p, s) for p, s in new)):
-            if song:
-                self.seen[path] = song
-            else:
-                self.seen.pop(path, None)
+        new.sort(key=lambda entry: -entry[1].st_mtime)
+        many = len(new) > 24
+        for start in range(0, len(new), 24):
+            if many:        # a big folder takes a while: show what is known already
+                self.build(found)
+                self.tell()
+                self.ready.set()
+                say("scan", done=start, total=len(new))
+            for path, song in await asyncio.gather(*(look(p, s) for p, s in new[start:start + 24])):
+                if song:
+                    self.seen[path] = song
+                else:
+                    self.seen.pop(path, None)
         gone = [p for p in self.seen if p not in found]
         for path in gone:
             del self.seen[path]
@@ -225,13 +248,32 @@ class Library:
         await asyncio.gather(*(paint(p) for p in plain))
         if new or gone or plain:
             write_json(self.seen_file, self.seen)
-        by_path = {path: vid for vid, path in self.ids.items()}
-        self.songs = {
-            path: {"path": path, "title": s["title"], "artist": s["artist"], "album": s["album"], "seconds": s["seconds"],
-                   "added": s["stamp"][0], "id": by_path.get(path, ""), "colour": s.get("colour", ""),
-                   "cover": str(self.cover_file(path)) if self.cover_file(path).exists() else ""}
-            for path, s in self.seen.items()}
+        self.build(found)
         self.tell()
+        say("scan", done=0, total=0)
+
+    def build(self, found):
+        by_path = {path: vid for vid, path in self.ids.items()}
+        self.songs = {}
+        for path, s in self.seen.items():
+            if path not in found:
+                continue
+            title, artist = tidy(s["title"], s["artist"]) if self.tidy else (s["title"], s["artist"])
+            cover = self.cover_file(path)
+            self.songs[path] = {
+                "path": path, "title": title, "artist": artist, "album": s["album"], "seconds": s["seconds"],
+                "added": s["stamp"][0], "id": by_path.get(path, ""), "colour": s.get("colour", ""),
+                "cover": str(cover) if cover.exists() else ""}
+
+    async def config(self, values):
+        wanted = bool(values.get("tidyNames", True))
+        if wanted == self.tidy:
+            return
+        self.tidy = wanted
+        if self.ready.is_set():
+            async with self.lock:
+                self.build(dict.fromkeys(self.songs))
+                self.tell()
 
     def tell(self):
         songs = []
@@ -254,6 +296,12 @@ class Library:
 
     def change(self, id_):
         return next((p for p in self.lists if p.get("id") == id_), None)
+
+    def new_list(self, name, songs):
+        entry = {"id": "%x" % time.time_ns(), "name": str(name).strip()[:80] or "?", "songs": songs}
+        self.lists.append(entry)
+        self.save_lists()
+        return entry
 
     def save_lists(self):
         write_json(self.lists_file, self.lists)
@@ -320,36 +368,51 @@ class Lyrics:
     async def fetch(self, song):
         kept = self.folder / (hashlib.sha1(song["path"].encode()).hexdigest() + ".json")
         old = read_json(kept, {})
-        if old.get("text") or time.time() - old.get("at", 0) < 7 * 86400:
-            return old.get("text", ""), "online"
+        names = [song["title"], song["artist"]]
+        if old.get("text") or (old.get("names") == names and time.time() - old.get("at", 0) < 7 * 86400):
+            return old.get("text", ""), "silent" if old.get("silent") else "online"
         try:
-            text = await asyncio.to_thread(self.ask, song)
+            text, silent = await asyncio.to_thread(self.ask, song)
         except urllib.error.HTTPError:
-            text = ""
+            text, silent = "", False
         except (OSError, ValueError):
             return "", "offline"
-        write_json(kept, {"text": text, "at": time.time()})
-        return text, "online"
+        write_json(kept, {"text": text, "silent": silent, "names": names, "at": time.time()})
+        return text, "silent" if silent else "online"
 
     @staticmethod
     def ask(song):
+        """The words, and whether the song is known to have none."""
         def get(what, **values):
             url = LYRICS + what + "?" + urllib.parse.urlencode(values)
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "serpantinum-music-player"}), timeout=12) as got:
                 return json.loads(got.read(1 << 21))
         names = {"track_name": song["title"], "artist_name": song["artist"]}
+        found = []
         try:
             found = [get("get", duration=song["seconds"], **names)]
         except urllib.error.HTTPError as error:
             if error.code != 404:
                 raise
-            found = get("search", **names)
+        if found and found[0].get("instrumental"):
+            return "", True
+        if not found or not found[0].get("syncedLyrics"):       # another entry may have the times
+            found += get("search", **names)
+
+        def alike(one, two):
+            one, two = (re.sub(r"\W", "", str(text or "")).casefold() for text in (one, two))
+            return bool(one and two) and (one in two or two in one)
+        # the search also finds songs that only share a word
+        found = [f for f in found if alike(f.get("trackName"), song["title"])]
         near = [f for f in found if abs((f.get("duration") or 0) - song["seconds"]) <= 6]
+        # words from another length are a guess, so not when the right one is known to have none
+        silent = any(f.get("instrumental") for f in near)
+        found = [] if silent else [f for f in found if alike(f.get("artistName"), song["artist"])]
         for key, choices in (("syncedLyrics", near), ("plainLyrics", near), ("plainLyrics", found)):
             for entry in choices:
                 if entry.get(key):
-                    return entry[key]
-        return ""
+                    return entry[key], False
+        return "", silent
 
     @staticmethod
     def lines(text):
@@ -376,7 +439,9 @@ class Downloads:
         self.library = library
         self.work = cache / "downloading"
         shutil.rmtree(self.work, ignore_errors=True)
-        self.gate = asyncio.Semaphore(2)
+        self.at_once = 2
+        self.gate = asyncio.Semaphore(self.at_once)
+        self.sets = {}      # playlist: the ids of a YouTube playlist that goes into it, in order
         self.results = 20
         self.online = True
         self.format = "best"
@@ -390,7 +455,10 @@ class Downloads:
         self.online = bool(values.get("online", True))
         self.results = max(5, min(50, int(values.get("results", 20))))
         self.format = values.get("format", "best")
-        self.gate = asyncio.Semaphore(max(1, min(6, int(values.get("atOnce", 2)))))
+        at_once = max(1, min(6, int(values.get("atOnce", 2))))
+        if at_once != self.at_once:     # a new gate forgets who is inside, so only when it has to be
+            self.at_once = at_once
+            self.gate = asyncio.Semaphore(at_once)
         if not self.online:
             self.disconnect()
 
@@ -420,10 +488,11 @@ class Downloads:
         if not self.online or not shutil.which("yt-dlp"):
             say("results", query=query, items=[], problem="yt-dlp" if self.online else "network")
             return
-        link = LINK.search(query)
-        wanted = "https://www.youtube.com/watch?v=" + link[1] if link else f"ytsearch{self.results}:{query}"
+        link, whole = LINK.search(query), PLAYLIST.search(query)
+        wanted = ("https://www.youtube.com/watch?v=" + link[1] if link else
+                  "https://www.youtube.com/playlist?list=" + whole[1] if whole else f"ytsearch{self.results}:{query}")
         proc = self.finding = await asyncio.create_subprocess_exec(
-            "yt-dlp", "--ignore-config", "--no-playlist", "--flat-playlist", "--no-warnings", "-J", "--", wanted,
+            "yt-dlp", "--ignore-config", "--no-playlist", "--flat-playlist", "--no-warnings", "--playlist-end", "200", "-J", "--", wanted,
             stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             start_new_session=True)
         if not self.online:     # taken away while yt-dlp was starting
@@ -447,18 +516,40 @@ class Downloads:
             title, artist = split_name(entry.get("title"), entry.get("channel") or entry.get("uploader"))
             items.append({"id": id_, "title": title, "artist": artist, "seconds": round(entry["duration"]),
                           "cover": f"https://i.ytimg.com/vi/{id_}/mqdefault.jpg"})
-        say("results", query=query, items=items, problem="")
-        if items and not link:
+        say("results", query=query, items=items, problem="", list=str(found.get("title") or "") if whole else "")
+        if items and not link and not whole:
             self.remember(query)
+
+    def start_all(self, name, items):
+        """Download a whole YouTube playlist into a playlist of the same name."""
+        items = [i for i in items if re.fullmatch(r"[\w-]{11}", str(i.get("id")))]
+        ids = [i["id"] for i in items]
+        have = [self.library.ids[i] for i in ids if self.library.ids.get(i) in self.library.songs]
+        entry = self.library.new_list(name, list(dict.fromkeys(have)))
+        self.sets[entry["id"]] = ids
+        for item in items:
+            if self.library.ids.get(item["id"]) not in self.library.songs:
+                self.start(item["id"], str(item["title"]), str(item["artist"]))
+
+    def sort_in(self, id_, path):
+        """Put a finished song where it was in the YouTube playlist, whichever download ends first."""
+        for list_id, ids in self.sets.items():
+            entry = self.library.change(list_id)
+            if id_ not in ids or not entry or path in entry["songs"]:
+                continue
+            place = {self.library.ids.get(vid): n for n, vid in enumerate(ids)}
+            after = (n for n, p in enumerate(entry["songs"]) if place.get(p, -1) > place[path])
+            entry["songs"].insert(next(after, len(entry["songs"])), path)
+            self.library.save_lists()
 
     def start(self, id_, title, artist):
         if id_ in self.running or not re.fullmatch(r"[\w-]{11}", id_):
             return
         if not self.online or not shutil.which("yt-dlp"):
-            say("download", id=id_, state="error", problem="yt-dlp" if self.online else "network")
+            say("download", id=id_, state="error", problem="yt-dlp" if self.online else "network", title=title, artist=artist)
             return
         self.running[id_] = None
-        say("download", id=id_, state="waiting", progress=0)
+        say("download", id=id_, state="waiting", progress=0, title=title, artist=artist)
         spawn(self.fetch(id_, title, artist))
 
     async def fetch(self, id_, title, artist):
@@ -529,6 +620,7 @@ class Downloads:
         self.library.ids[id_] = str(target)
         write_json(self.library.ids_file, self.library.ids)
         await self.library.scan()
+        self.sort_in(id_, str(target))
         say("download", id=id_, state="done", path=str(target))
 
     @staticmethod
@@ -567,6 +659,10 @@ class Downloads:
             stop(self.running.pop(id_))
             say("download", id=id_, state="cancelled")
 
+    def cancel_all(self):
+        for id_ in list(self.running):
+            self.cancel(id_)
+
     def close(self):
         stop(self.finding)
         for proc in self.running.values():
@@ -586,24 +682,35 @@ class Player:
         self.queue = []      # the queue as mpv plays it
         self.path = ""
         self.paused = True
-        self.position = 0
+        self.position = 0    # as it was at `at`
+        self.at = time.time()
         self.lock = asyncio.Lock()
         self.quiet = False
+        self.fading = False
         self.sound = {}
         self.going = asyncio.Event()
+
+    def here(self):
+        """Where the song is now, worked out from the last time mpv said it."""
+        return self.position + (0 if self.paused else (time.time() - self.at) * self.speed())
+
+    def place(self, position):
+        self.position, self.at = position, time.time()
 
     def tell(self):
         if self.quiet:
             return
+        self.place(self.here())
         (self.going.set if self.path and not self.paused else self.going.clear)()
         say("state", path=self.path, playing=bool(self.path) and not self.paused, position=self.position,
-            at=time.time() * 1000, queue=self.queue, volume=self.saved["volume"], shuffle=self.saved["shuffle"],
-            repeat=self.saved["repeat"], speed=self.speed())
+            at=self.at * 1000, queue=self.queue, volume=self.saved["volume"], shuffle=self.saved["shuffle"],
+            repeat=self.saved["repeat"], speed=self.speed(), last=self.saved.get("last", ""), rest=self.saved.get("rest", 0))
 
     def speed(self):
         return max(0.25, min(3, float(self.sound.get("speed", 1))))
 
     async def config(self, values):
+        self.place(self.here())     # up to now it ran at the old speed
         old, self.sound = self.sound, {k: values.get(k) for k in ("bass", "treble", "loudness", "speed") if k in values}
         if old != self.sound and self.writer:
             await self.tune()
@@ -704,32 +811,65 @@ class Player:
             if not answer.done():
                 answer.set_result(None)
         self.waiting.clear()
-        self.path, self.paused, self.position = "", True, 0
+        self.path, self.paused = "", True
+        self.place(0)
         self.tell()
 
     def changed(self, name, value):
         if name == "pause":
+            self.place(self.here())
             self.paused = bool(value)
             spawn(self.look())
+            if self.paused:
+                spawn(self.keep())
         elif name == "path" and (value or "") != self.path:
-            self.path, self.position = value or "", 0
+            self.path = value or ""
+            self.place(0)
             if self.path:
-                self.saved["last"] = self.path
+                self.saved["last"], self.saved["rest"] = self.path, 0
                 self.save()
             self.tell()
-        elif name == "volume" and value is not None and round(value) != self.saved["volume"]:
+        elif name == "volume" and value is not None and not self.fading and round(value) != self.saved["volume"]:
             self.saved["volume"] = round(value)
             self.save()
             self.tell()
 
     async def look(self):
-        self.position = await self.ask("get_property", "time-pos") or 0
+        self.place(await self.ask("get_property", "time-pos") or 0)
         self.tell()
 
     def save(self):
         write_json(self.file, self.saved)
 
-    async def play(self, paths, index):
+    async def keep(self):
+        """Remember where the song is, to go on there another day."""
+        path = self.path
+        if not path or not self.writer:
+            return
+        now = await self.ask("get_property", "time-pos") or 0
+        length = self.library.songs.get(path, {}).get("seconds", 0)
+        if path == self.path:
+            self.saved["last"], self.saved["rest"] = path, round(now, 1) if 5 < now < length - 10 else 0
+            self.save()
+
+    async def fade(self):
+        """Pause, but softly: for the sleep timer."""
+        if not self.path or self.paused or self.fading:
+            return
+        self.fading = True
+        try:
+            for step in range(29, -1, -1):
+                await self.ask("set_property", "volume", self.saved["volume"] * step / 30)
+                await asyncio.sleep(0.2)
+                if self.paused:
+                    break
+            await self.ask("set_property", "pause", True)
+        finally:
+            await self.ask("set_property", "volume", self.saved["volume"])
+            await asyncio.sleep(0.1)
+            self.fading = False
+
+    async def play(self, paths, index, begin=0):
         await self.library.ready.wait()
         paths = [p for p in paths if p in self.library.songs]
         if not paths:
@@ -742,12 +882,21 @@ class Player:
             self.queue = self.mixed(paths[index]) if self.saved["shuffle"] else list(paths)
             self.quiet = True
             now = self.queue.index(paths[index])
+            if begin:
+                await self.ask("set_property", "start", str(begin))
             await self.ask("loadfile", self.queue[now], "replace")
             await self.ask("set_property", "pause", False)
+            if begin:       # only for this song, so not before it has begun
+                for _ in range(40):
+                    if await self.ask("get_property", "time-pos") is not None:
+                        break
+                    await asyncio.sleep(0.05)
+                await self.ask("set_property", "start", "none")
             await self.around(now)
             self.quiet = False
-            self.path, self.paused, self.position = self.queue[now], False, 0
-            self.saved["queue"], self.saved["last"] = self.order, self.path
+            self.path, self.paused = self.queue[now], False
+            self.place(begin)
+            self.saved["queue"], self.saved["last"], self.saved["rest"] = self.order, self.path, 0
             self.save()
             self.tell()
 
@@ -797,7 +946,14 @@ class Player:
         if not paths:
             paths = [s["path"] for s in sorted(self.library.songs.values(), key=lambda s: -s["added"])]
         last = self.saved.get("last")
-        await self.play(paths, paths.index(last) if last in paths else 0)
+        if last in paths:
+            await self.play(paths, paths.index(last), self.saved.get("rest", 0))
+        else:
+            await self.play(paths, 0)
+
+    async def seek(self, seconds):
+        self.place(seconds)
+        await self.ask("seek", seconds, "absolute")
 
     async def previous(self):
         if (await self.ask("get_property", "time-pos") or 0) > 4:
@@ -903,17 +1059,22 @@ async def handle(cmd, library, downloads, player, lyrics):
         downloads.start(cmd["id"], cmd["title"], cmd["artist"])
     elif name == "cancel":
         downloads.cancel(cmd["id"])
+    elif name == "download-all":
+        downloads.start_all(cmd["name"], cmd["items"])
+    elif name == "cancel-all":
+        downloads.cancel_all()
     elif name == "remove":
         if await library.remove(cmd["path"]):
             await player.forget(cmd["path"])
     elif name == "play":
         await player.play(cmd["paths"], cmd["index"])
-    elif name in ("toggle", "previous"):
+    elif name in ("toggle", "previous", "fade"):
         await getattr(player, name)()
     elif name == "config":
         downloads.config(cmd)
         lyrics.online = downloads.online and bool(cmd.get("lyricsOnline"))
         await player.config(cmd)
+        await library.config(cmd)
     elif name == "lyrics":
         await lyrics.find(cmd["path"])
     elif name == "love" and cmd["path"] in library.songs:
@@ -935,15 +1096,12 @@ async def handle(cmd, library, downloads, player, lyrics):
     elif name == "next":
         await player.ask("playlist-next")
     elif name == "seek":
-        await player.ask("seek", cmd["seconds"], "absolute")
+        await player.seek(cmd["seconds"])
     elif name in ("volume", "shuffle", "repeat"):
         await getattr(player, name)(cmd["value"])
     elif name == "list-new":
-        id_ = "%x" % time.time_ns()
-        songs = [p for p in cmd.get("songs", []) if p in library.songs]
-        library.lists.append({"id": id_, "name": str(cmd["name"]).strip()[:80] or "?", "songs": songs})
-        library.save_lists()
-    elif name in ("list-name", "list-add", "list-take", "list-remove"):
+        library.new_list(cmd["name"], [p for p in cmd.get("songs", []) if p in library.songs])
+    elif name in ("list-name", "list-add", "list-take", "list-put", "list-remove"):
         entry = library.change(cmd["id"])
         if not entry:
             return
@@ -953,6 +1111,11 @@ async def handle(cmd, library, downloads, player, lyrics):
             entry["songs"].append(cmd["path"])
         elif name == "list-take":
             entry["songs"] = [p for p in entry["songs"] if p != cmd["path"]]
+        elif name == "list-put" and cmd["path"] in entry["songs"]:
+            # the index counts only songs that are there: a playlist can hold files that are gone
+            entry["songs"].remove(cmd["path"])
+            there = [p for p in entry["songs"] if p in library.songs][max(0, int(cmd["index"])):]
+            entry["songs"].insert(entry["songs"].index(there[0]) if there else len(entry["songs"]), cmd["path"])
         elif name == "list-remove":
             library.lists.remove(entry)
         library.save_lists()
@@ -996,6 +1159,7 @@ async def main():
     reading = asyncio.ensure_future(listen())
     await ended.wait()
     reading.cancel()
+    await player.keep()
     downloads.close()
     player.close()
     write_json(library.stats_file, library.stats)

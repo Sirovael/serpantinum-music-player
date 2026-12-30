@@ -93,8 +93,9 @@ Item {
         busy: root.main.lyricsBusy && root.main.path !== ""
         icon: Icons.lyrics
         title: busy ? "" : root.main.path === "" ? root.plugin.t("nothing_playing", "Nothing playing")
-            : root.lyrics.source === "offline" ? root.plugin.t("err_offline", "No internet connection") : root.plugin.t("lyrics_none", "No lyrics for this song")
+            : root.lyrics.source === "offline" ? root.plugin.t("err_offline", "No internet connection")
+            : root.lyrics.source === "silent" ? root.plugin.t("lyrics_silent", "This song has no words") : root.plugin.t("lyrics_none", "No lyrics for this song")
         more: busy || root.main.path === "" ? "" : root.lyrics.source === "off" ? root.plugin.t("lyrics_off", "Turn on “Find lyrics online” in the settings, or put a .lrc file beside the song.")
-            : root.plugin.t("lyrics_none_more", "Put a .lrc file with the same name beside the song to add them.")
+            : root.lyrics.source === "silent" ? root.plugin.t("lyrics_silent_more", "It is known as an instrumental.") : root.plugin.t("lyrics_none_more", "Put a .lrc file with the same name beside the song to add them.")
     }
 }

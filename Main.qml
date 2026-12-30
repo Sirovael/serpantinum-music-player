@@ -15,7 +15,14 @@ PluginMain {
     property var results: []
     property bool searching: false
     property string searchProblem: ""
+    property string listName: ""    // of the YouTube playlist that `results` shows
     property var downloads: ({})
+    property int batchDone: 0       // saved since the last time nothing was downloading
+    property string _savedTitle: ""
+    readonly property var jobs: Object.keys(downloads).map(id => Object.assign({ "id": id }, downloads[id]))
+    readonly property var busyJobs: jobs.filter(job => job.state !== "error")
+    readonly property var failedJobs: jobs.filter(job => job.state === "error")
+    readonly property real batchProgress: busyJobs.length === 0 ? 0 : (batchDone + busyJobs.reduce((sum, job) => sum + job.progress / 100, 0)) / (batchDone + busyJobs.length)
 
     property string path: ""
     property bool playing: false
@@ -25,6 +32,13 @@ PluginMain {
     property string repeat: "off"
     property real position: 0
     property string notice: ""
+    property bool known: false      // the songs were read
+    property int readDone: 0        // while a big folder is read for the first time
+    property int readTotal: 0
+    readonly property bool reading: !known && _job !== null || readTotal > 0
+    property string lastPath: ""    // what played last, and where to go on in it
+    property real lastPosition: 0
+    property int _loud: 60          // the volume before it was muted
     property int tab: 0             // home, search, songs, playlists, playing, settings
     readonly property var tabs: ["home", "search", "songs", "playlists", "playing", "settings"]
     property var recentSearches: []
@@ -115,6 +129,9 @@ PluginMain {
                 root.path = "";
                 root.playing = false;
                 root.searching = false;
+                root.readTotal = 0;
+                root.downloads = ({});
+                root.batchDone = 0;
                 root.notice = !root.runs ? plugin.t("err_exec", "Allow this plugin to run commands in Settings > Plugins")
                     : code === -1 ? plugin.t("err_missing", "{program} isn't installed").replace("{program}", "python3")
                     : plugin.t("err_helper", "The player stopped. Open it again to restart it.");
@@ -138,7 +155,7 @@ PluginMain {
     // What the helper needs to know from the settings
     readonly property string config: JSON.stringify({
         "cmd": "config", "online": online, "results": look.all.results, "atOnce": look.all.atOnce, "format": look.all.format, "lyricsOnline": look.all.lyricsOnline,
-        "bass": look.all.bassGain, "treble": look.all.trebleGain, "loudness": look.all.loudness, "speed": look.all.playSpeed / 100
+        "tidyNames": look.all.tidyNames, "bass": look.all.bassGain, "treble": look.all.trebleGain, "loudness": look.all.loudness, "speed": look.all.playSpeed / 100
     }) + "\n"
     onConfigChanged: telling.restart()
 
@@ -173,11 +190,17 @@ PluginMain {
         switch (e.event) {
         case "ready":
             missing = e.missing;
+            if (missing.indexOf("ffmpeg") >= 0) known = true;       // nothing can read them
             if (missing.length > 0) notice = problemText(missing[0]);
             break;
         case "library":
             if (_fresh("library", line)) songs = e.songs;
             listened = e.listened;
+            known = true;
+            break;
+        case "scan":
+            readDone = e.done;
+            readTotal = e.total;
             break;
         case "playlists":
             if (_fresh("playlists", line)) playlists = e.playlists;
@@ -186,6 +209,7 @@ PluginMain {
             searching = false;
             searchProblem = e.problem;
             results = e.items;
+            listName = e.list || "";
             break;
         case "recent":
             recentSearches = e.items;
@@ -197,11 +221,16 @@ PluginMain {
             _tick();
             break;
         case "download": {
-            const next = Object.assign({}, downloads);
-            if (e.state === "done") saved(e.id);
+            const next = Object.assign({}, downloads), old = next[e.id] || {};
+            if (e.state === "done") {
+                batchDone++;
+                _savedTitle = old.title || "";
+                saved(e.id);
+            }
             if (e.state === "done" || e.state === "cancelled") delete next[e.id];
-            else next[e.id] = { "state": e.state, "progress": e.progress || 0, "problem": e.problem || "" };
+            else next[e.id] = { "state": e.state, "progress": e.progress || 0, "problem": e.problem || "", "title": e.title || old.title || "", "artist": e.artist || old.artist || "" };
             downloads = next;
+            if (busyJobs.length === 0) _batchEnded();
             break;
         }
         case "state": {
@@ -217,6 +246,8 @@ PluginMain {
             volume = e.volume;
             shuffle = e.shuffle;
             repeat = e.repeat;
+            lastPath = e.last || "";
+            lastPosition = e.rest || 0;
             _base = e.position;
             _at = e.at;
             speed = e.speed || 1;
@@ -232,6 +263,16 @@ PluginMain {
             notice = e.kind === "trash" ? plugin.t("err_trash", "Couldn't move the song to the trash") : problemText(e.kind);
             break;
         }
+    }
+
+    function _batchEnded() {
+        const count = batchDone;
+        batchDone = 0;
+        if (count === 0 || opened > 0 || !look.all.osdDownloads) return;
+        plugin.osd.show({
+            "icon": Icons.check, "title": plugin.t("saved", "Saved"), "text": count === 1 && _savedTitle !== "" ? _savedTitle : countText(count),
+            "onClicked": () => root.openTab("songs")
+        });
     }
 
     function _tick() {
@@ -285,6 +326,7 @@ PluginMain {
         if (wanted === "") return;
         query = wanted;
         results = [];
+        listName = "";
         searchProblem = online ? "" : "network";
         searching = online;
         if (!online) return;
@@ -292,6 +334,15 @@ PluginMain {
     }
 
     function download(item) { send("download", { "id": item.id, "title": item.title, "artist": item.artist }); }
+    // Every song of the YouTube playlist, into a playlist of the same name
+    function downloadAll() { send("download-all", { "name": listName, "items": results.map(item => ({ "id": item.id, "title": item.title, "artist": item.artist })) }); }
+    function retryFailed() { for (const job of failedJobs) download(job); }
+    function forgetFailed() {
+        const next = {};
+        for (const job of busyJobs) next[job.id] = downloads[job.id];
+        downloads = next;
+    }
+    function cancelAll() { send("cancel-all"); }
     function cancel(id) { send("cancel", { "id": id }); }
     function remove(path) { send("remove", { "path": path }); }
 
@@ -314,6 +365,10 @@ PluginMain {
         volume = value;         // the helper answers later, and a fast wheel has to add up
         send("volume", { "value": value });
     }
+    function mute() {
+        if (volume > 0) _loud = volume;
+        setVolume(volume > 0 ? 0 : _loud);
+    }
     function setShuffle(on) { send("shuffle", { "value": on }); }
     function love(song) { if (song) send("love", { "path": song.path, "value": !song.loved }); }
     function show(song) { send("show", { "path": song.path }); }
@@ -331,9 +386,9 @@ PluginMain {
         sleepLeft = minutes > 0 ? minutes * 60 : 0;
     }
 
-    function fallAsleep() {
+    function fallAsleep(softly) {
         sleepIn(0);
-        if (playing) toggle();
+        if (playing) send(softly ? "fade" : "toggle");
     }
 
     Timer {
@@ -342,7 +397,7 @@ PluginMain {
         running: root.sleepAt > 0
         onTriggered: {
             root.sleepLeft = Math.max(0, Math.round((root.sleepAt - Date.now()) / 1000));
-            if (root.sleepLeft === 0) root.fallAsleep();
+            if (root.sleepLeft === 0) root.fallAsleep(true);
         }
     }
 
@@ -374,6 +429,7 @@ PluginMain {
     function newPlaylist(name, paths) { send("list-new", { "name": name, "songs": paths || [] }); }
     function renamePlaylist(id, name) { send("list-name", { "id": id, "name": name }); }
     function removePlaylist(id) { send("list-remove", { "id": id }); }
+    function putInPlaylist(id, path, index) { send("list-put", { "id": id, "path": path, "index": index }); }
     function setInPlaylist(id, path, on) { send(on ? "list-add" : "list-take", { "id": id, "path": path }); }
 
     Loader {
@@ -421,6 +477,34 @@ PluginMain {
             root.search(String(text));
         }
         function open(page) { root.openTab(String(page)); }
+        function play(text): string {
+            const words = String(text).toLowerCase().split(" ").filter(word => word !== "");
+            const found = root.songs.filter(song => words.every(word => (song.title + " " + song.artist + " " + song.album).toLowerCase().indexOf(word) >= 0));
+            if (found.length === 0) return "no song matches " + text;
+            root.play(found, 0);
+            return found[0].title;
+        }
+        function playlist(name): string {
+            const wanted = String(name).trim().toLowerCase();
+            const list = root.playlists.find(p => p.name.toLowerCase() === wanted) || root.playlists.find(p => p.name.toLowerCase().indexOf(wanted) >= 0);
+            const songs = root.songsOf(list);
+            if (songs.length === 0) return "no playlist with songs matches " + name;
+            root.play(songs, 0);
+            return list.name;
+        }
+        function volume(value): string {
+            const text = String(value).trim(), number = Number(text);
+            if (text === "" || isNaN(number)) return "give a number, or a step such as +5 or -5";
+            root.setVolume(Math.max(0, Math.min(100, Math.round(/^[+-]/.test(text) ? root.volume + number : number))));
+            return String(root.volume);
+        }
+        function mute() { root.mute(); }
+        function sleep(minutes): string {
+            const number = Number(minutes);
+            if (isNaN(number) || number < 0) return "give the minutes, or 0 to turn it off";
+            root.sleepIn(Math.round(number));
+            return "ok";
+        }
         function mini() { root.openPopup("mini"); }
         function love() { root.love(root.current); }
         function look(name) { String(name) === "surprise" ? root.look.surprise() : root.look.wear(String(name)); }

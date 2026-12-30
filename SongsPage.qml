@@ -12,7 +12,8 @@ Item {
     property var host: null
     readonly property var look: main.look
     property string only: ""        // "loved" shows just those
-    property string sort: "new"
+    readonly property string sort: look.all.songsSort
+    readonly property bool back: look.all.songsBack === true
     readonly property var sorts: ["new", "title", "artist", "most", "recent", "long"]
     readonly property bool grid: look.all.songsView === "grid"
 
@@ -23,10 +24,15 @@ Item {
             "title": (a, b) => a.title.localeCompare(b.title), "artist": (a, b) => a.artist.localeCompare(b.artist) || a.title.localeCompare(b.title),
             "most": (a, b) => b.plays - a.plays, "recent": (a, b) => b.last - a.last, "long": (a, b) => b.seconds - a.seconds
         };
-        return by[sort] ? found.sort(by[sort]) : found;
+        if (by[sort]) found.sort(by[sort]);
+        return back ? found.reverse() : found;
     }
 
     function takeFocus() { filter.forceInputFocus(); }
+    function showArtist(artist) {
+        only = "";
+        filter.text = artist;
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -48,6 +54,7 @@ Item {
                 placeholderText: root.plugin.t("filter_hint", "Find in your songs")
                 showClearButton: true
                 onTextEdited: value => text = value
+                onAccepted: if (root.shownSongs.length > 0) root.main.play(root.shownSongs, 0)
             }
 
             WideButton {
@@ -77,8 +84,9 @@ Item {
                         size: root.plugin.s(26)
                         textSize: 10.5
                         on: root.sort === modelData
+                        icon: on ? (root.back ? Icons.up : Icons.down) : ""
                         text: root.plugin.t("sort_" + modelData)
-                        onClicked: root.sort = modelData
+                        onClicked: root.look.setAll(on ? { "songsBack": !root.back } : { "songsSort": modelData, "songsBack": false })
                     }
                 }
             }
@@ -169,9 +177,10 @@ Item {
                 width: parent.width * 0.8
                 visible: root.shownSongs.length === 0
                 plugin: root.plugin
+                busy: root.main.reading && root.main.songs.length === 0
                 icon: Icons.note
-                title: root.main.songs.length === 0 ? root.plugin.t("songs_none", "No songs yet") : root.plugin.t("songs_no_match", "No song matches")
-                more: root.main.songs.length === 0 ? root.plugin.t("songs_none_more", "Songs you download show up here.") : ""
+                title: busy ? root.plugin.t("reading", "Reading your songs") : root.main.songs.length === 0 ? root.plugin.t("songs_none", "No songs yet") : root.plugin.t("songs_no_match", "No song matches")
+                more: busy ? (root.main.readTotal > 0 ? root.plugin.t("reading_more", "{done} of {total}").replace("{done}", root.main.readDone).replace("{total}", root.main.readTotal) : "") : root.main.songs.length === 0 ? root.plugin.t("songs_none_more", "Songs you download show up here.") : ""
             }
         }
     }

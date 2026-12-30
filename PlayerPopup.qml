@@ -80,6 +80,7 @@ Popup {
         else if (event.key === Qt.Key_L) main.love(main.current);
         else if (event.key === Qt.Key_S) main.setShuffle(!main.shuffle);
         else if (event.key === Qt.Key_R) main.nextRepeat();
+        else if (event.key === Qt.Key_M) main.mute();
         else if (mini) return;
         else if (event.key === Qt.Key_Tab) body.show((main.tab + 1) % 6);
         else if (event.key === Qt.Key_Backtab) body.show((main.tab + 5) % 6);
@@ -185,6 +186,14 @@ Popup {
             function menu(song, item, x, y, more) { songMenu.show(song, item, x, y, more); }
             function pick(song) { picker.song = song; }
             function wantLoved() { songs.only = "loved"; }
+            function songsBy(artist) {
+                songs.showArtist(artist);
+                show(2);
+            }
+            function openNewPlaylist() {
+                lists.waiting = "open";
+                show(3);
+            }
 
             function goBack() {
                 if (songMenu.open) songMenu.song = null;
@@ -272,7 +281,7 @@ Popup {
                             PluginText {
                                 Layout.fillWidth: true
                                 text: root.main.notice
-                textFormat: Text.PlainText
+                                textFormat: Text.PlainText
                                 elide: Text.ElideRight
                                 font.pixelSize: root.look.f(12)
                             }
@@ -283,6 +292,14 @@ Popup {
                                 onClicked: root.main.notice = ""
                             }
                         }
+                    }
+
+                    DownloadStrip {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: implicitHeight
+                        plugin: root.plugin
+                        main: root.main
+                        live: root.shown
                     }
 
                     Item {
@@ -397,6 +414,7 @@ Popup {
                 anchors.fill: parent
                 plugin: root.plugin
                 onPickRequested: song => picker.song = song
+                onArtistRequested: artist => body.songsBy(artist)
             }
         }
     }

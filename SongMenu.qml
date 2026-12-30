@@ -17,6 +17,7 @@ Item {
     property real reveal: open ? 1 : 0
     Behavior on reveal { NumberAnimation { duration: root.look.ms(root.open ? 380 : 140); easing.type: root.open ? Easing.OutBack : Easing.InCubic; easing.overshoot: root.look.over(1.1) } }
     signal pickRequested(var song)
+    signal artistRequested(string artist)
 
     visible: reveal > 0.01
 
@@ -31,13 +32,14 @@ Item {
     readonly property var items: {
         if (!last) return [];
         const own = main.byPath[last.path] || last;
+        const others = own.artist !== "" && main.songs.some(song => song.path !== own.path && song.artist === own.artist);
         return [
             { "icon": Icons.playNext, "text": plugin.t("play_next", "Play next"), "run": () => main.queueNext(own) },
             { "icon": Icons.queue, "text": plugin.t("queue_add", "Add to queue"), "run": () => main.queueAdd(own) },
             { "icon": own.loved ? Icons.heart : Icons.heartOff, "text": own.loved ? plugin.t("unlove", "Remove from loved") : plugin.t("love", "Love"), "run": () => main.love(own) },
             { "icon": Icons.playlistAdd, "text": plugin.t("add_to_playlist", "Add to playlist"), "run": () => root.pickRequested(own) },
             { "icon": Icons.folder, "text": plugin.t("show_file", "Show in folder"), "run": () => main.show(own) }
-        ].concat(more);
+        ].concat(others ? [{ "icon": Icons.artist, "text": plugin.t("more_by", "More by {artist}").replace("{artist}", own.artist), "run": () => root.artistRequested(own.artist) }] : [], more);
     }
 
     MouseArea {
@@ -96,6 +98,7 @@ Item {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         text: line.modelData.text
+                        textFormat: Text.PlainText
                         elide: Text.ElideRight
                         font.pixelSize: root.look.f(12.5)
                     }

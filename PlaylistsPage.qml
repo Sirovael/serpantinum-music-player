@@ -14,6 +14,8 @@ Item {
     readonly property var look: main.look
     property string openId: ""
     property bool adding: false
+    property var dragged: null      // the order while a song is being dragged
+    property string waiting: ""     // a playlist is being made: "open" it, or open it and "add" songs
 
     readonly property var opened: main.playlists.find(p => p.id === openId) || null
     readonly property var openedSongs: main.songsOf(opened)
@@ -27,6 +29,16 @@ Item {
         adding = false;
         const now = main.playlists.find(p => p.id === openId);
         if (now) title.text = now.name;
+    }
+    Connections {
+        target: root.main
+        function onPlaylistsChanged() {
+            if (root.waiting === "" || root.main.playlists.length === 0) return;
+            const add = root.waiting === "add";
+            root.waiting = "";
+            root.openId = root.main.playlists[root.main.playlists.length - 1].id;
+            root.adding = add;
+        }
     }
     onAddingChanged: if (opened) songList.open()
 
@@ -49,6 +61,7 @@ Item {
             newName.forceInputFocus();
             return;
         }
+        waiting = main.songs.length > 0 ? "add" : "open";
         main.newPlaylist(newName.text);
         newName.clear();
     }
@@ -312,7 +325,8 @@ Item {
                 anchors.rightMargin: root.plugin.s(10)
                 plugin: root.plugin
                 live: root.live && root.opened !== null
-                keys: root.adding ? root.main.songs.map(song => song.path) : root.openedSongs.map(song => song.path)
+                keys: root.adding ? root.main.songs.map(song => song.path) : root.dragged || root.openedSongs.map(song => song.path)
+                interactive: root.dragged === null
 
                 delegate: SongRow {
                     id: row
@@ -321,6 +335,9 @@ Item {
                     readonly property bool inside: root.opened !== null && root.opened.songs.indexOf(modelData) >= 0
 
                     width: ListView.view.width
+                    z: grip.pressed ? 2 : 0
+                    scale: grip.pressed ? 1.03 : 1
+                    Behavior on scale { NumberAnimation { duration: root.look.ms(240); easing.type: Easing.OutBack } }
                     plugin: root.plugin
                     main: root.main
                     song: root.main.byPath[modelData] || null
@@ -336,11 +353,26 @@ Item {
 
                     TileButton {
                         plugin: root.plugin
-                        present: root.adding || row.hovered
+                        present: root.adding || (row.hovered && root.dragged === null)
                         icon: root.adding ? (row.inside ? Icons.check : Icons.add) : Icons.close
                         accent: root.adding && row.inside
                         baseColor: row.hovered ? root.look.surface2 : root.look.surface1
                         onClicked: root.main.setInPlaylist(root.openId, row.modelData, root.adding && !row.inside)
+                    }
+                    Grip {
+                        id: grip
+                        visible: !root.adding && root.openedSongs.length > 1
+                        look: root.look
+                        pane: root
+                        row: row
+                        list: songList
+                        key: row.modelData
+                        order: root.openedSongs.map(song => song.path)
+                        onDropped: (index, order) => {
+                            // shown at once, until the helper answers
+                            root.main.playlists = root.main.playlists.map(p => p.id === root.openId ? Object.assign({}, p, { "songs": order }) : p);
+                            root.main.putInPlaylist(root.openId, row.modelData, index);
+                        }
                     }
                 }
             }

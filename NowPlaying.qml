@@ -126,9 +126,17 @@ Card {
                 }
                 Item { Layout.fillWidth: true }
                 PluginText {
-                    text: root.main.current ? root.main.clock(root.main.length) : "—"
-                    color: root.look.sub
+                    text: !root.main.current ? "—" : root.look.all.timeLeft ? "-" + root.main.clock(root.main.length - root.main.position) : root.main.clock(root.main.length)
+                    color: timeArea.containsMouse ? root.look.accentText : root.look.sub
                     font.pixelSize: root.look.f(11)
+                    MouseArea {
+                        id: timeArea
+                        anchors.fill: parent
+                        anchors.margins: -root.plugin.s(6)
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.look.set("timeLeft", !root.look.all.timeLeft)
+                    }
                 }
             }
 
@@ -189,11 +197,20 @@ Card {
                 PluginIcon {
                     id: speaker
                     text: root.main.volume > 0 ? Icons.volume : Icons.volumeOff
-                    color: root.look.sub
+                    color: speakerArea.containsMouse ? root.look.accentText : root.look.sub
                     font.pixelSize: root.look.f(16)
                     scale: 0.85 + root.main.volume / 100 * 0.25
                     Behavior on scale { NumberAnimation { duration: root.look.ms(260); easing.type: Easing.OutBack } }
                     onTextChanged: wobble.restart()
+
+                    MouseArea {
+                        id: speakerArea
+                        anchors.fill: parent
+                        anchors.margins: -root.plugin.s(5)
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.main.mute()
+                    }
 
                     SequentialAnimation {
                         id: wobble

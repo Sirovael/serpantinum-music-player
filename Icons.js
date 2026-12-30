@@ -46,6 +46,9 @@ const eyedropper = String.fromCodePoint(0xF020A);
 const clear = String.fromCodePoint(0xF0413);
 const playNext = String.fromCodePoint(0xF0411);
 const speed = String.fromCodePoint(0xF04C5);
+const artist = String.fromCodePoint(0xF0803);
+const up = String.fromCodePoint(0xF005D);
+const down = String.fromCodePoint(0xF0045);
 const equalizer = String.fromCodePoint(0xF0EA2);
 
 function code(point) { return String.fromCodePoint(point); }

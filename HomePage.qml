@@ -15,8 +15,9 @@ Item {
     property bool live: true
     property real intro: 1
 
-    readonly property var hero: main.current || main.recent[0] || main.songs[0] || null
-    readonly property bool resumes: main.current !== null
+    readonly property var hero: main.current || main.byPath[main.lastPath] || main.recent[0] || main.songs[0] || null
+    readonly property bool resumes: main.current !== null || (hero !== null && hero.path === main.lastPath)
+    readonly property real rest: main.current === null && resumes ? main.lastPosition : 0
 
     readonly property string greeting: {
         const hour = new Date().getHours();
@@ -117,7 +118,7 @@ Item {
                                 on: true
                                 size: root.plugin.s(34)
                                 icon: root.main.playing ? Icons.pause : Icons.play
-                                text: root.main.playing ? root.plugin.t("pause", "Pause") : root.resumes ? root.plugin.t("resume", "Go on") : root.plugin.t("play", "Play")
+                                text: root.main.playing ? root.plugin.t("pause", "Pause") : root.resumes ? root.plugin.t("resume", "Go on") + (root.rest > 0 ? " · " + root.main.clock(root.rest) : "") : root.plugin.t("play", "Play")
                                 onClicked: root.resumes ? root.main.toggle() : root.main.play([root.hero], 0)
                             }
                             Chip {
@@ -290,8 +291,9 @@ Item {
         width: parent.width * 0.8
         visible: root.main.songs.length === 0
         plugin: root.plugin
+        busy: root.main.reading
         icon: Icons.note
-        title: root.plugin.t("songs_none", "No songs yet")
-        more: root.plugin.t("home_none_more", "Search for a song and download it. It shows up here.")
+        title: busy ? root.plugin.t("reading", "Reading your songs") : root.plugin.t("songs_none", "No songs yet")
+        more: busy ? "" : root.plugin.t("home_none_more", "Search for a song and download it. It shows up here.")
     }
 }

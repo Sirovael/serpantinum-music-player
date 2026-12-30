@@ -2,14 +2,14 @@
 
 **Download music and play it**, without leaving the shell. Search YouTube, click download, and the song is saved as an audio file in your Music folder. Sort your songs into playlists and play them offline, all in the look of Serpantinum's Material widgets.
 
-![The player playing a song, with the sound drawn around the cover](preview.png)
+![The player playing a song, with the sound drawn around the cover](screenshots/playing.png)
 
 | | |
 | --- | --- |
 | ![The home page](screenshots/home.png) | ![The player in the colours of another wallpaper](screenshots/colours.png) |
 | Home: your songs, last played and most played | The colours follow your wallpaper |
 | ![Lyrics that follow the song](screenshots/lyrics.png) | ![The settings page with eight looks](screenshots/options.png) |
-| Lyrics that follow the song | 8 looks and 60 settings |
+| Lyrics that follow the song | 8 looks and 65 settings |
 
 <img src="screenshots/mini.png" alt="The mini player under the bar" width="260">
 
@@ -18,25 +18,27 @@ The mini player, under its bar button.
 ## Downloading music
 
 1. Open the player and go to **Search**. Type a song or an artist, or paste a YouTube link.
-2. Click the download button beside a result. You see the progress there, and several songs can download at the same time.
+2. Click the download button beside a result. Several songs can download at the same time, and a strip at the top shows how far they are on every page. If one doesn't work, you can try it again from there.
 3. The song appears under **Songs** with its cover. The title and artist are written into the file. From there you can play it, love it or add it to playlists.
 
 - Songs are normal audio files in your Music folder (or another folder you choose), so other players can use them too.
 - They keep the best sound YouTube has. You can also have them saved as M4A or MP3.
 - Songs you already have in that folder show up as well.
-- One click downloads one song, never a whole YouTube playlist.
+- Paste the link of a YouTube playlist to see its songs (up to 200). **Download all** saves them into a playlist of the same name, in the same order. A link to a video only ever gives you that one song.
 
 Only download what you are allowed to.
 
 ## What it has
 
 - **Search and downloads** from YouTube through `yt-dlp`.
-- **Playlists** of your downloaded songs.
+- **Playlists** of your downloaded songs, sorted by dragging.
 - **Player** in three sizes (mini, normal, large) with pages for home, search, songs, playlists, lyrics and queue, and settings.
 - **Lyrics** that follow the song. Click a line to go there.
-- **Queue** that you can sort by dragging, and "play next" on a right click.
+- **Queue** that you can sort by dragging and save as a playlist, and "play next" on a right click.
+- **Goes on where you stopped**, in the same song and at the same place, also after a restart.
+- **Tidy names**: "(Official Video)" and an artist in front of the title are hidden. The files stay as they are.
 - **Loved songs, play counts and last played**, used for the shelves on the home page and for sorting.
-- **Sleep timer, playing speed, bass, treble** and one loudness for all songs.
+- **Sleep timer** that fades the music out, **playing speed, bass, treble** and one loudness for all songs.
 - **Bar button** with the cover, a ring that shows how far the song is, sound bars and buttons. You choose what every click and the wheel do.
 - **Six desktop widgets**: card, record player, cover, strip, sound bars and lyrics.
 - **Launcher**: type `music` and part of a name to play a song or a playlist.
@@ -46,7 +48,7 @@ The player uses the shell's own buttons, text fields, seek bar, font and colours
 
 ## Settings
 
-There are 60 settings and 8 ready-made looks. Open them with the cog in the player, or in Settings > Plugins > Music player. Both show the same page.
+There are 65 settings and 8 ready-made looks. Open them with the cog in the player, or in Settings > Plugins > Music player. Both show the same page.
 
 | Section | What you can change |
 | --- | --- |
@@ -55,10 +57,10 @@ There are 60 settings and 8 ready-made looks. Open them with the cog in the play
 | Cover | Shape, record or tile, 9 shapes, size, turning, halo, flying notes, hearts, stars or bubbles |
 | Sound picture | A ring of bars or waves that follows the shape of the cover, or bars or a wave below; detail, height, how sharply it reacts, glow, peak dots, rings on a kick, bounce with the beat |
 | Motion | On or off, speed, springiness, how lists come in, bursts |
-| Layout | Size, side, list or covers, row height, text size, seek bar, first page |
-| Bar and panel | What the bar button shows and does, panel player, message for new songs |
+| Layout | Size, side, list or covers, order of the songs, row height, text size, seek bar, time that is left, first page |
+| Bar and panel | What the bar button shows and does, panel player, messages for new songs and finished downloads |
 | Sound and lyrics | Bass, treble, loudness, speed, lyrics online, lyrics size |
-| Downloads | Folder, file type, number of results, downloads at the same time |
+| Downloads | Folder, tidy names, file type, number of results, downloads at the same time |
 
 ## Keys in the player
 
@@ -68,9 +70,11 @@ There are 60 settings and 8 ready-made looks. Open them with the cog in the play
 | Left, Right | 5 seconds back or on |
 | Ctrl+Left, Ctrl+Right | Previous or next song |
 | Up, Down | Volume |
+| M | Mute |
 | L, S, R | Love, shuffle, repeat |
 | Tab, 1 to 6 | Change the page |
 | / or Ctrl+F | Search |
+| Enter in the Songs search | Play what was found |
 
 ## What it needs
 
@@ -95,7 +99,7 @@ serpantinum plugin popup sirovael.music-player player toggle
 serpantinum plugin ipc sirovael.music-player toggle
 ```
 
-Instead of `toggle` the second one also takes `next`, `previous`, `love`, `mini`, `status`, `search "a song"`, `open <page>` (home, search, songs, playlists, playing, settings), `look <name>` (or `look surprise`) and `set <option> <value>`, for example `set accent cover`. The names of all options are in `Options.js`.
+Instead of `toggle` the second one also takes `next`, `previous`, `love`, `mute`, `mini`, `status`, `volume 40` (or `volume +5`), `play "part of a name"`, `playlist "a name"`, `sleep 30` (minutes, 0 turns it off), `search "a song"`, `open <page>` (home, search, songs, playlists, playing, settings), `look <name>` (or `look surprise`) and `set <option> <value>`, for example `set accent cover`. The names of all options are in `Options.js`.
 
 ## Where things are
 

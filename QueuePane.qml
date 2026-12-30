@@ -32,6 +32,17 @@ Item {
                 plugin: root.plugin
                 visible: root.keys.length > 1
                 size: root.plugin.s(28)
+                icon: Icons.playlistAdd
+                text: root.plugin.t("queue_save", "Save as playlist")
+                onClicked: {
+                    root.main.newPlaylist(root.plugin.t("queue_name", "Queue {date}").replace("{date}", new Date().toLocaleDateString(Qt.locale(), Locale.ShortFormat)), root.keys);
+                    root.host.openNewPlaylist();
+                }
+            }
+            Chip {
+                plugin: root.plugin
+                visible: root.keys.length > 1
+                size: root.plugin.s(28)
                 icon: Icons.clear
                 text: root.plugin.t("queue_clear", "Clear")
                 onClicked: root.main.queueOnly()
@@ -79,39 +90,17 @@ Item {
                         baseColor: root.look.surface2
                         onClicked: root.main.queueTake(row.modelData)
                     }
-                    PluginIcon {
-                        text: Icons.grip
-                        color: grip.pressed || grip.containsMouse ? root.look.accentText : root.look.sub
-                        font.pixelSize: root.look.f(18)
-
-                        MouseArea {
-                            id: grip
-                            anchors.fill: parent
-                            anchors.margins: -root.plugin.s(7)
-                            hoverEnabled: true
-                            preventStealing: true
-                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                            onPressed: root.dragged = root.main.queue.slice()
-                            onPositionChanged: mouse => {
-                                if (!pressed || !root.dragged) return;
-                                const y = mapToItem(list.contentItem, mouse.x, mouse.y).y;
-                                const step = row.height + list.spacing;
-                                const to = Math.max(0, Math.min(list.count - 1, Math.floor((y - list.originY) / step)));
-                                const from = root.dragged.indexOf(row.modelData);
-                                if (from < 0 || from === to) return;
-                                const next = root.dragged.slice();
-                                next.splice(to, 0, next.splice(from, 1)[0]);
-                                root.dragged = next;
-                            }
-                            onReleased: {
-                                const to = root.dragged ? root.dragged.indexOf(row.modelData) : -1;
-                                if (to >= 0 && to !== root.main.queue.indexOf(row.modelData)) {
-                                    root.main.queue = root.dragged;     // until the helper answers
-                                    root.main.queuePut(row.modelData, to);
-                                }
-                                root.dragged = null;
-                            }
-                            onCanceled: root.dragged = null
+                    Grip {
+                        id: grip
+                        look: root.look
+                        pane: root
+                        row: row
+                        list: list
+                        key: row.modelData
+                        order: root.main.queue
+                        onDropped: (index, order) => {
+                            root.main.queue = order;        // until the helper answers
+                            root.main.queuePut(row.modelData, index);
                         }
                     }
                 }
