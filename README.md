@@ -1,0 +1,110 @@
+# Music player and downloader for Serpantinum
+
+**Download music and play it**, without leaving the shell. Search YouTube, click download, and the song is saved as an audio file in your Music folder. Sort your songs into playlists and play them offline, all in the look of Serpantinum's Material widgets.
+
+![The player with downloads, and its desktop widgets](preview.png)
+
+## Downloading music
+
+1. Open the player and go to **Search**. Type a song or an artist, or paste a YouTube link.
+2. Click the download button beside a result. You see the progress there, and several songs can download at the same time.
+3. The song appears under **Songs** with its cover. The title and artist are written into the file. From there you can play it, love it or add it to playlists.
+
+- Songs are normal audio files in your Music folder (or another folder you choose), so other players can use them too.
+- They keep the best sound YouTube has. You can also have them saved as M4A or MP3.
+- Songs you already have in that folder show up as well.
+- One click downloads one song, never a whole YouTube playlist.
+
+Only download what you are allowed to.
+
+## What it has
+
+- **Search and downloads** from YouTube through `yt-dlp`.
+- **Playlists** of your downloaded songs.
+- **Player** in three sizes (mini, normal, large) with pages for home, search, songs, playlists, lyrics and queue, and settings.
+- **Lyrics** that follow the song. Click a line to go there.
+- **Queue** that you can sort by dragging, and "play next" on a right click.
+- **Loved songs, play counts and last played**, used for the shelves on the home page and for sorting.
+- **Sleep timer, playing speed, bass, treble** and one loudness for all songs.
+- **Bar button** with the cover, a ring that shows how far the song is, sound bars and buttons. You choose what every click and the wheel do.
+- **Six desktop widgets**: card, record player, cover, strip, sound bars and lyrics.
+- **Launcher**: type `music` and part of a name to play a song or a playlist.
+- **System panel**: a small player, when you turn it on.
+
+The player uses the shell's own buttons, text fields, seek bar, font and colours, and follows the opacity, blur and liquid glass of your theme. Playback shows up as a normal media player, so media keys and Serpantinum's own music popup work with it.
+
+## Settings
+
+There are 60 settings and 8 ready-made looks. Open them with the cog in the player, or in Settings > Plugins > Music player. Both show the same page.
+
+| Section | What you can change |
+| --- | --- |
+| Looks | Material, Vinyl, Aurora, Party, Cinema, Candy, Calm, Minimal, or a random one |
+| Colours | Main colour (theme, from the cover, or any colour), tint, moving background, corner shapes, own transparency and rounding |
+| Cover | Shape, record or tile, 9 shapes, size, turning, halo, flying notes, hearts, stars or bubbles |
+| Sound picture | A ring of bars or waves that follows the shape of the cover, or bars or a wave below; detail, height, how sharply it reacts, glow, peak dots, rings on a kick, bounce with the beat |
+| Motion | On or off, speed, springiness, how lists come in, bursts |
+| Layout | Size, side, list or covers, row height, text size, seek bar, first page |
+| Bar and panel | What the bar button shows and does, panel player, message for new songs |
+| Sound and lyrics | Bass, treble, loudness, speed, lyrics online, lyrics size |
+| Downloads | Folder, file type, number of results, downloads at the same time |
+
+## Keys in the player
+
+| Key | What it does |
+| --- | --- |
+| Space | Play or pause |
+| Left, Right | 5 seconds back or on |
+| Ctrl+Left, Ctrl+Right | Previous or next song |
+| Up, Down | Volume |
+| L, S, R | Love, shuffle, repeat |
+| Tab, 1 to 6 | Change the page |
+| / or Ctrl+F | Search |
+
+## What it needs
+
+Serpantinum 2.8.3 or newer, `python3`, `mpv`, `yt-dlp` and `ffmpeg`. On Arch: `sudo pacman -S python mpv yt-dlp ffmpeg`. If one is missing, the player says which. Optional: `mpv-mpris` for media keys, `python-mutagen` to write covers and names into the files, and `gio` (glib2) to move deleted songs to the trash. Without `gio` songs can't be deleted from the player.
+
+## Install
+
+From Settings > Plugins, or:
+
+```
+serpantinum plugin install sirovael.music-player
+```
+
+It asks for two permissions: **run commands**, for the programs above, and **network**, for searching, downloading and lyrics. Without the network permission everything you already have still plays.
+
+Then add **Music player** to the bar or the desktop in Serpantinum's settings.
+
+## Commands for key bindings
+
+```
+serpantinum plugin popup sirovael.music-player player toggle
+serpantinum plugin ipc sirovael.music-player toggle
+```
+
+Instead of `toggle` the second one also takes `next`, `previous`, `love`, `mini`, `status`, `search "a song"`, `open <page>` (home, search, songs, playlists, playing, settings), `look <name>` (or `look surprise`) and `set <option> <value>`, for example `set accent cover`. The names of all options are in `Options.js`.
+
+## Where things are
+
+- Songs: your Music folder, or the folder chosen in the settings. Every audio file in it shows up, not only downloaded ones.
+- Playlists, loved songs and play counts: `~/.local/share/serpantinum/plugin-data/sirovael.music-player/`
+- Lyrics: a `.lrc` file with the same name beside the song, lyrics inside the file, or lrclib.net.
+
+Deleting a playlist never deletes its songs. Deleting a song moves the file to the trash.
+
+## Privacy
+
+- Searches and downloads go to YouTube through yt-dlp, and covers in the search results are loaded from YouTube's image server.
+- While lyrics are shown for a song that has none of its own, its title, artist and length go to lrclib.net. Turn off "Find lyrics online" to stop that.
+
+Nothing else leaves the computer.
+
+## Files
+
+- `player.py` runs in the background, starts when the player is first used, and does the searching, downloading and playing. `Main.qml` talks to it, and the other QML files only show what `Main.qml` knows.
+- `Options.js` lists every option with its default. `Look.qml` turns them into colours, sizes and motion, and every part of the player asks it. `OptionsView.qml` is the settings page. A new option needs a line in `Options.js` and its texts in `i18n/en.json`.
+- `shaders/` holds the drawing that follows the shape of a cover (`outline`), the cut-out covers (`cover`) and the fading edges of lists (`fade`). After a change run `shaders/build.sh`, which needs `qsb` from Qt's shader tools. The compiled files are included, so using the plugin doesn't need it.
+- `Surface.qml` and `Card.qml` hold the opacity, blur and glass rules.
+- `Sound.qml` runs the shell's analyser (`serpantinum-audio visualizer`) while something shows the sound, and `Levels.js` turns its bands into bars, peaks and kicks. `SoundRing.qml` and `SoundBars.qml` draw them. Without the analyser everything still works, only without the movement.

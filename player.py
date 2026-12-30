@@ -1,0 +1,984 @@
+#!/usr/bin/env python3
+"""Background helper of the music player plugin.
+
+    player.py DATA_DIR CACHE_DIR RUN_DIR [MUSIC_DIR]
+
+Reads one JSON command per line on stdin and prints one JSON event per line on stdout. It keeps the
+library and the playlists, searches and downloads with yt-dlp, and plays through its own mpv.
+It ends, and takes mpv and running downloads with it, when stdin closes.
+"""
+import asyncio
+import base64
+import colorsys
+import hashlib
+import importlib.util
+import json
+import os
+import random
+import re
+import shutil
+import signal
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+AUDIO = {".mp3", ".m4a", ".opus", ".ogg", ".oga", ".flac", ".wav", ".aac", ".wma", ".aiff", ".ape", ".wv"}
+MPRIS = ("/usr/lib/mpv-mpris/mpris.so", "/usr/lib/mpv/scripts/mpris.so", "/etc/mpv/scripts/mpris.so",
+         "/usr/share/mpv/scripts/mpris.so", "/usr/lib64/mpv/mpris.so")
+LYRICS = "https://lrclib.net/api/"
+LINK = re.compile(r"(?:youtube\.com/\S*?[?&]v=|youtube\.com/shorts/|youtu\.be/)([\w-]{11})")
+NOISE = re.compile(
+    r"\s*[\(\[【]\s*(?:the\s+)?(?:official|offical|lyrics?|lyric video|audio|video|music video|visuali[sz]er|clip officiel|"
+    r"hd|hq|4k|m/?v|full song|remastered in 4k)\b[^)\]】]*[\)\]】]", re.I)
+
+
+def say(event, **data):
+    sys.stdout.write(json.dumps({"event": event, **data}, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def write_json(path, data):
+    """Replace the file in one step, so a crash never leaves half of it."""
+    part = path.with_suffix(".part")
+    part.write_text(json.dumps(data, ensure_ascii=False, indent=1))
+    part.replace(path)
+
+
+def read_json(path, empty):
+    try:
+        data = json.loads(path.read_text())
+        return data if isinstance(data, type(empty)) else empty
+    except (OSError, ValueError):
+        return empty
+
+
+def music_dir():
+    try:
+        config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "user-dirs.dirs"
+        found = re.search(r'^XDG_MUSIC_DIR="(.+)"', config.read_text(), re.M)
+        if found:
+            return Path(found[1].replace("$HOME", str(Path.home())))
+    except OSError:
+        pass
+    return Path.home() / "Music"
+
+
+def split_name(title, channel):
+    """Song and artist from the title and the channel of a video."""
+    artist = re.sub(r"\s*-\s*Topic$|\s*VEVO$", "", channel or "").strip()
+    song = NOISE.sub("", title or "").strip(" -–|") or (title or "").strip()
+    parts = re.split(r"\s+[-–—]\s+", song, maxsplit=1)
+    if len(parts) == 2 and all(parts):
+        def plain(text):
+            return re.sub(r"\W", "", text).lower()
+        if plain(parts[1]) == plain(artist):
+            return parts[0], parts[1]
+        return parts[1], parts[0]
+    return song, artist
+
+
+def file_name(text):
+    return re.sub(r'[\x00-\x1f/\\:*?"<>|]', "_", text).strip(" .")[:150] or "song"
+
+
+def problem(text):
+    """The kind of a yt-dlp error, for a message in the user's language."""
+    text = text.lower()
+    if "not a bot" in text or "sign in to confirm" in text or "429" in text:
+        return "blocked"
+    if "resolve" in text or "network is unreachable" in text or "timed out" in text or "connection" in text:
+        return "offline"
+    if "unavailable" in text or "private" in text or "removed" in text or "not available" in text:
+        return "unavailable"
+    if "no space left" in text:
+        return "full"
+    return "failed"
+
+
+async def run(*argv):
+    proc = await asyncio.create_subprocess_exec(
+        *argv, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    out, err = await proc.communicate()
+    return proc.returncode, out, err.decode("utf-8", "replace")
+
+
+def main_colour(pixels):
+    """The colour a cover stands for: the strongest hue in it, not the average of everything."""
+    parts = [[0.0, 0.0, 0.0, 0.0] for _ in range(18)]
+    grey = [0, 0, 0]
+    count = len(pixels) // 3
+    for i in range(0, count * 3, 3):
+        red, green, blue = pixels[i:i + 3]
+        hue, strong, light = colorsys.rgb_to_hsv(red / 255, green / 255, blue / 255)
+        grey = [grey[0] + red, grey[1] + green, grey[2] + blue]
+        weight = strong * strong * light if light > 0.15 else 0
+        part = parts[int(hue * 18) % 18]
+        for n, value in enumerate((red * weight, green * weight, blue * weight, weight)):
+            part[n] += value
+    best = max(parts, key=lambda part: part[3])
+    if not count:
+        return ""
+    if best[3] < count * 0.01:
+        return "#%02x%02x%02x" % tuple(round(value / count) for value in grey)
+    return "#%02x%02x%02x" % tuple(min(255, round(best[n] / best[3])) for n in range(3))
+
+
+def stop(proc):
+    """End a program and everything it started. Each one runs in a group of its own."""
+    if proc and proc.returncode is None:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+
+
+class Library:
+    def __init__(self, data, cache, music):
+        self.music = music
+        self.covers = cache / "covers"
+        self.covers.mkdir(parents=True, exist_ok=True)
+        self.seen_file = cache / "songs.json"
+        self.ids_file = data / "downloads.json"
+        self.lists_file = data / "playlists.json"
+        self.stats_file = data / "stats.json"
+        self.stats = {"songs": {}, "seconds": 0, **read_json(self.stats_file, {})}
+        self.seen = read_json(self.seen_file, {})
+        self.ids = read_json(self.ids_file, {})
+        self.lists = read_json(self.lists_file, [])
+        self.songs = {}
+        self.lock = asyncio.Lock()
+        self.ready = asyncio.Event()
+
+    def cover_file(self, path):
+        return self.covers / (hashlib.sha1(path.encode()).hexdigest() + ".jpg")
+
+    async def probe(self, path, stat):
+        code, out, _ = await run("ffprobe", "-v", "error", "-show_entries",
+                                 "format=duration:format_tags:stream=codec_type:stream_tags", "-of", "json", "file:" + path)
+        try:
+            info = json.loads(out) if code == 0 else {}
+        except ValueError:
+            info = {}
+        streams = info.get("streams", [])
+        if not any(s.get("codec_type") == "audio" for s in streams):
+            return None
+        tags = {}
+        for source in [info.get("format", {})] + streams:
+            for key, value in (source.get("tags") or {}).items():
+                tags.setdefault(key.lower(), value)
+        title, artist = tags.get("title", ""), tags.get("artist", "")
+        if not title:
+            title, artist = split_name(Path(path).stem, artist)
+        cover = self.cover_file(path)
+        if any(s.get("codec_type") == "video" for s in streams):
+            await run("ffmpeg", "-v", "error", "-nostdin", "-y", "-i", "file:" + path, "-an", "-frames:v", "1",
+                      "-vf", "scale='min(600,iw)':-2", "-q:v", "3", "file:" + str(cover))
+        return {"stamp": [stat.st_mtime, stat.st_size], "title": title, "artist": artist, "album": tags.get("album", ""),
+                "seconds": round(float(info.get("format", {}).get("duration") or 0))}
+
+    async def scan(self):
+        try:
+            async with self.lock:
+                await self._scan()
+        finally:
+            self.ready.set()
+
+    async def _scan(self):
+        found = {}
+        for folder, dirs, files in os.walk(self.music):
+            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            for name in files:
+                if Path(name).suffix.lower() in AUDIO and not name.startswith("."):
+                    path = os.path.join(folder, name)
+                    try:
+                        found[path] = os.stat(path)
+                    except OSError:
+                        pass
+        gate = asyncio.Semaphore(6)
+
+        async def look(path, stat):
+            async with gate:
+                return path, await self.probe(path, stat)
+
+        new = [(p, s) for p, s in found.items() if self.seen.get(p, {}).get("stamp") != [s.st_mtime, s.st_size]]
+        for path, song in await asyncio.gather(*(look(p, s) for p, s in new)):
+            if song:
+                self.seen[path] = song
+            else:
+                self.seen.pop(path, None)
+        gone = [p for p in self.seen if p not in found]
+        for path in gone:
+            del self.seen[path]
+            if str(path).startswith(str(self.music)):
+                self.cover_file(path).unlink(missing_ok=True)
+
+        async def paint(path):
+            async with gate:
+                _, out, _ = await run("ffmpeg", "-v", "error", "-nostdin", "-i", "file:" + str(self.cover_file(path)),
+                                      "-frames:v", "1", "-vf", "scale=24:24", "-f", "rawvideo", "-pix_fmt", "rgb24", "-")
+                self.seen[path]["colour"] = main_colour(out)
+
+        plain = [p for p, s in self.seen.items() if "colour" not in s and self.cover_file(p).exists()]
+        await asyncio.gather(*(paint(p) for p in plain))
+        if new or gone or plain:
+            write_json(self.seen_file, self.seen)
+        by_path = {path: vid for vid, path in self.ids.items()}
+        self.songs = {
+            path: {"path": path, "title": s["title"], "artist": s["artist"], "album": s["album"], "seconds": s["seconds"],
+                   "added": s["stamp"][0], "id": by_path.get(path, ""), "colour": s.get("colour", ""),
+                   "cover": str(self.cover_file(path)) if self.cover_file(path).exists() else ""}
+            for path, s in self.seen.items()}
+        self.tell()
+
+    def tell(self):
+        songs = []
+        for song in sorted(self.songs.values(), key=lambda s: -s["added"]):
+            own = self.stats["songs"].get(song["path"], {})
+            songs.append({**song, "plays": own.get("plays", 0), "last": own.get("last", 0), "loved": own.get("loved", False)})
+        say("library", folder=str(self.music), songs=songs, listened=self.stats["seconds"])
+
+    def note(self, path, **values):
+        """Remember something about a song: how often it played, or that it is loved."""
+        self.stats["songs"].setdefault(path, {}).update(values)
+        write_json(self.stats_file, self.stats)
+        self.tell()
+
+    def played(self, path):
+        self.note(path, plays=self.stats["songs"].get(path, {}).get("plays", 0) + 1, last=round(time.time()))
+
+    def tell_lists(self):
+        say("playlists", playlists=self.lists)
+
+    def change(self, id_):
+        return next((p for p in self.lists if p.get("id") == id_), None)
+
+    def save_lists(self):
+        write_json(self.lists_file, self.lists)
+        self.tell_lists()
+
+    async def remove(self, path):
+        """Move a song to the trash. Only songs of the library, never another file."""
+        if path not in self.songs:
+            return False
+        code, _, err = await run("gio", "trash", "--", path) if shutil.which("gio") else (1, b"", "")
+        if code != 0:
+            say("notice", kind="trash")
+            return False
+        self.stats["songs"].pop(path, None)
+        write_json(self.stats_file, self.stats)
+        self.ids = {vid: p for vid, p in self.ids.items() if p != path}
+        write_json(self.ids_file, self.ids)
+        for entry in self.lists:
+            entry["songs"] = [p for p in entry["songs"] if p != path]
+        self.save_lists()
+        await self.scan()
+        return True
+
+
+class Lyrics:
+    """Words of a song: from a .lrc file beside it, from its tags, or from lrclib.net when that is allowed."""
+    def __init__(self, library, cache):
+        self.library = library
+        self.folder = cache / "lyrics"
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self.online = False
+        self.wanted = ""
+
+    async def find(self, path):
+        self.wanted = path
+        song = self.library.songs.get(path)
+        if not song:
+            return
+        text, source = await self.own(path), "file"
+        if not text and self.online:
+            text, source = await self.fetch(song)
+        elif not text:
+            source = "off"
+        if self.wanted == path:
+            lines = self.lines(text)
+            say("lyrics", path=path, lines=lines, timed=any(line[0] >= 0 for line in lines), source=source)
+
+    async def own(self, path):
+        try:
+            return Path(path).with_suffix(".lrc").read_text("utf-8", "replace")
+        except OSError:
+            pass
+        _, out, _ = await run("ffprobe", "-v", "error", "-show_entries", "format_tags:stream_tags", "-of", "json", "file:" + path)
+        try:
+            info = json.loads(out)
+        except ValueError:
+            return ""
+        for source in [info.get("format", {})] + info.get("streams", []):
+            for key, value in (source.get("tags") or {}).items():
+                if "lyrics" in key.lower() and str(value).strip():
+                    return str(value)
+        return ""
+
+    async def fetch(self, song):
+        kept = self.folder / (hashlib.sha1(song["path"].encode()).hexdigest() + ".json")
+        old = read_json(kept, {})
+        if old.get("text") or time.time() - old.get("at", 0) < 7 * 86400:
+            return old.get("text", ""), "online"
+        try:
+            text = await asyncio.to_thread(self.ask, song)
+        except urllib.error.HTTPError:
+            text = ""
+        except (OSError, ValueError):
+            return "", "offline"
+        write_json(kept, {"text": text, "at": time.time()})
+        return text, "online"
+
+    @staticmethod
+    def ask(song):
+        def get(what, **values):
+            url = LYRICS + what + "?" + urllib.parse.urlencode(values)
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "serpantinum-music-player"}), timeout=12) as got:
+                return json.loads(got.read(1 << 21))
+        names = {"track_name": song["title"], "artist_name": song["artist"]}
+        try:
+            found = [get("get", duration=song["seconds"], **names)]
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                raise
+            found = get("search", **names)
+        near = [f for f in found if abs((f.get("duration") or 0) - song["seconds"]) <= 6]
+        for key, choices in (("syncedLyrics", near), ("plainLyrics", near), ("plainLyrics", found)):
+            for entry in choices:
+                if entry.get(key):
+                    return entry[key]
+        return ""
+
+    @staticmethod
+    def lines(text):
+        """[[seconds, words], ...] in order; seconds are -1 when the text has no times."""
+        moved = re.search(r"\[offset:\s*([+-]?\d+)\s*\]", text or "")
+        shift = int(moved[1]) / 1000 if moved else 0
+        timed, plain = [], []
+        for line in (text or "").splitlines():
+            times = re.findall(r"\[(\d+):(\d+(?:[.:]\d+)?)\]", line)
+            words = re.sub(r"\[[^\]]*\]|<\d+:[\d.:]+>", "", line).strip()
+            for minutes, seconds in times:
+                timed.append([max(0, round(int(minutes) * 60 + float(seconds.replace(":", ".")) - shift, 2)), words])
+            if not times and not re.match(r"\s*\[\w+:", line):
+                plain.append([-1, words])
+        if timed:
+            return sorted(timed, key=lambda line: line[0])
+        while plain and not plain[-1][1]:
+            plain.pop()
+        return plain
+
+
+class Downloads:
+    def __init__(self, library, data, cache):
+        self.library = library
+        self.work = cache / "downloading"
+        shutil.rmtree(self.work, ignore_errors=True)
+        self.gate = asyncio.Semaphore(2)
+        self.results = 20
+        self.online = True
+        self.format = "best"
+        self.recent_file = data / "searches.json"
+        self.recent = read_json(self.recent_file, [])
+        self.running = {}
+        self.finding = None
+        self.query = ""
+
+    def config(self, values):
+        self.online = bool(values.get("online", True))
+        self.results = max(5, min(50, int(values.get("results", 20))))
+        self.format = values.get("format", "best")
+        self.gate = asyncio.Semaphore(max(1, min(6, int(values.get("atOnce", 2)))))
+
+    def remember(self, query):
+        self.recent = ([query] + [q for q in self.recent if q.lower() != query.lower()])[:8] if query else []
+        write_json(self.recent_file, self.recent)
+        self.tell()
+
+    def tell(self):
+        say("recent", items=self.recent)
+
+    async def search(self, query):
+        self.query = query
+        stop(self.finding)
+        if not self.online or not shutil.which("yt-dlp"):
+            say("results", query=query, items=[], problem="yt-dlp" if self.online else "network")
+            return
+        link = LINK.search(query)
+        wanted = "https://www.youtube.com/watch?v=" + link[1] if link else f"ytsearch{self.results}:{query}"
+        proc = self.finding = await asyncio.create_subprocess_exec(
+            "yt-dlp", "--ignore-config", "--no-playlist", "--flat-playlist", "--no-warnings", "-J", "--", wanted,
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            start_new_session=True)
+        out, err = await proc.communicate()
+        if self.finding is not proc or self.query != query:
+            return
+        self.finding = None
+        try:
+            found = json.loads(out)
+            entries = [found] if link else found.get("entries") or []
+        except ValueError:
+            say("results", query=query, items=[], problem=problem(err.decode("utf-8", "replace")))
+            return
+        items = []
+        for entry in entries:
+            id_ = str(entry.get("id") or "")
+            # channels and live streams have no length
+            if not re.fullmatch(r"[\w-]{11}", id_) or not entry.get("duration") or any(i["id"] == id_ for i in items):
+                continue
+            title, artist = split_name(entry.get("title"), entry.get("channel") or entry.get("uploader"))
+            items.append({"id": id_, "title": title, "artist": artist, "seconds": round(entry["duration"]),
+                          "cover": f"https://i.ytimg.com/vi/{id_}/mqdefault.jpg"})
+        say("results", query=query, items=items, problem="")
+        if items and not link:
+            self.remember(query)
+
+    def start(self, id_, title, artist):
+        if id_ in self.running or not re.fullmatch(r"[\w-]{11}", id_):
+            return
+        if not self.online or not shutil.which("yt-dlp"):
+            say("download", id=id_, state="error", problem="yt-dlp" if self.online else "network")
+            return
+        self.running[id_] = None
+        say("download", id=id_, state="waiting", progress=0)
+        spawn(self.fetch(id_, title, artist))
+
+    async def fetch(self, id_, title, artist):
+        folder = self.work / id_
+        try:
+            async with self.gate:
+                if id_ not in self.running:
+                    return
+                await self._fetch(id_, title, artist, folder)
+        except OSError as e:
+            say("download", id=id_, state="error", problem="full" if e.errno == 28 else "folder")
+        finally:
+            self.running.pop(id_, None)
+            shutil.rmtree(folder, ignore_errors=True)
+
+    async def _fetch(self, id_, title, artist, folder):
+        folder.mkdir(parents=True, exist_ok=True)
+        # the best sound YouTube has, kept as it is: converting it could only make it worse
+        # unless the user wants one kind of file for another device
+        kind = {"m4a": ["-f", "bestaudio[ext=m4a]/bestaudio/best", "--audio-format", "m4a"],
+                "mp3": ["-f", "bestaudio/best", "--audio-format", "mp3", "--audio-quality", "0"]}
+        argv = ["yt-dlp", "--ignore-config", "--no-playlist", "--newline", "--no-warnings", "-x",
+                *kind.get(self.format, ["-f", "bestaudio/best"]),
+                "--embed-metadata", "--write-thumbnail",
+                "--progress-template", "download:at %(progress._percent_str)s",
+                "-o", str(folder / "song.%(ext)s")]
+        proc = self.running[id_] = await asyncio.create_subprocess_exec(
+            *argv, "--", "https://www.youtube.com/watch?v=" + id_, stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, start_new_session=True)
+        errors = asyncio.ensure_future(proc.stderr.read())
+        last = -1
+        async for line in proc.stdout:
+            found = re.match(rb"at\s+([\d.]+)%", line)
+            if found and int(float(found[1])) != last:
+                last = int(float(found[1]))
+                say("download", id=id_, state="running", progress=last)
+        text = (await errors).decode("utf-8", "replace")
+        code = await proc.wait()
+        if id_ not in self.running:
+            return
+        song = next((f for f in folder.glob("song.*") if f.suffix.lower() in AUDIO), None)
+        if code != 0 or song is None:
+            say("download", id=id_, state="error", problem=problem(text))
+            return
+        cover = folder / "cover.jpg"
+        picture = next((f for f in folder.glob("song.*") if f.suffix.lower() in (".webp", ".jpg", ".png")), None)
+        if picture:
+            # video pictures are wide: keep the square in the middle
+            await run("ffmpeg", "-v", "error", "-nostdin", "-y", "-i", "file:" + str(picture), "-frames:v", "1", "-vf",
+                      "crop='min(iw,ih)':'min(iw,ih)',scale='min(600,iw)':-2", "-q:v", "3", "file:" + str(cover))
+        if importlib.util.find_spec("mutagen"):
+            self.tag(song, title, artist, cover.read_bytes() if cover.exists() else b"")
+        self.library.music.mkdir(parents=True, exist_ok=True)
+        name = file_name(f"{artist} - {title}" if artist else title)
+        target = self.library.music / (name + song.suffix)
+        count = 2
+        while target.exists():
+            target = self.library.music / f"{name} ({count}){song.suffix}"
+            count += 1
+        if cover.exists():
+            shutil.copyfile(cover, self.library.cover_file(str(target)))
+        shutil.move(song, target)
+        self.library.ids[id_] = str(target)
+        write_json(self.library.ids_file, self.library.ids)
+        await self.library.scan()
+        say("download", id=id_, state="done", path=str(target))
+
+    @staticmethod
+    def tag(song, title, artist, cover):
+        """Write the tidy names and the cover into the file, so other players show them too."""
+        import mutagen
+        from mutagen.flac import Picture
+        from mutagen.id3 import APIC, TIT2, TPE1
+        from mutagen.mp3 import MP3
+        from mutagen.mp4 import MP4, MP4Cover
+        try:
+            tags = mutagen.File(song)
+            if isinstance(tags, MP4):
+                tags["\xa9nam"], tags["\xa9ART"] = [title], [artist]
+                if cover:
+                    tags["covr"] = [MP4Cover(cover, MP4Cover.FORMAT_JPEG)]
+            elif isinstance(tags, MP3):
+                if tags.tags is None:
+                    tags.add_tags()
+                tags.tags.add(TIT2(encoding=3, text=[title]))
+                tags.tags.add(TPE1(encoding=3, text=[artist]))
+                if cover:
+                    tags.tags.add(APIC(encoding=3, mime="image/jpeg", type=3, desc="", data=cover))
+            else:
+                tags["title"], tags["artist"] = [title], [artist]
+                if cover:
+                    picture = Picture()
+                    picture.type, picture.mime, picture.data = 3, "image/jpeg", cover
+                    tags["metadata_block_picture"] = [base64.b64encode(picture.write()).decode()]
+            tags.save()
+        except (mutagen.MutagenError, KeyError, TypeError, ValueError):
+            pass
+
+    def cancel(self, id_):
+        if id_ in self.running:
+            stop(self.running.pop(id_))
+            say("download", id=id_, state="cancelled")
+
+    def close(self):
+        stop(self.finding)
+        for proc in self.running.values():
+            stop(proc)
+
+
+class Player:
+    def __init__(self, library, data, run_dir):
+        self.library = library
+        self.file = data / "player.json"
+        self.socket = run_dir / "mpv.sock"
+        self.saved = {"volume": 100, "shuffle": False, "repeat": "off", **read_json(self.file, {})}
+        self.proc = self.writer = None
+        self.waiting = {}
+        self.number = 0
+        self.order = []      # the queue as it was started
+        self.queue = []      # the queue as mpv plays it
+        self.path = ""
+        self.paused = True
+        self.position = 0
+        self.lock = asyncio.Lock()
+        self.quiet = False
+        self.sound = {}
+        self.going = asyncio.Event()
+
+    def tell(self):
+        if self.quiet:
+            return
+        (self.going.set if self.path and not self.paused else self.going.clear)()
+        say("state", path=self.path, playing=bool(self.path) and not self.paused, position=self.position,
+            at=time.time() * 1000, queue=self.queue, volume=self.saved["volume"], shuffle=self.saved["shuffle"],
+            repeat=self.saved["repeat"], speed=self.speed())
+
+    def speed(self):
+        return max(0.25, min(3, float(self.sound.get("speed", 1))))
+
+    async def config(self, values):
+        old, self.sound = self.sound, {k: values.get(k) for k in ("bass", "treble", "loudness", "speed") if k in values}
+        if old != self.sound and self.writer:
+            await self.tune()
+            await self.look()
+
+    async def tune(self):
+        """Bass, treble, one loudness for all songs, and the speed."""
+        bass, treble = (max(-12, min(12, float(self.sound.get(k) or 0))) for k in ("bass", "treble"))
+        chain = []
+        if self.sound.get("loudness"):
+            chain.append("lavfi=[dynaudnorm=f=400:g=21:p=0.9:m=6]")
+        if bass:
+            chain.append(f"lavfi=[bass=g={bass}:f=110]")
+        if treble:
+            chain.append(f"lavfi=[treble=g={treble}:f=6000]")
+        if max(bass, treble) > 0:
+            chain.append("lavfi=[alimiter=limit=0.95:level=0]")
+        await self.ask("set_property", "af", ",".join(chain))
+        await self.ask("set_property", "speed", self.speed())
+
+    async def tally(self):
+        """Count a song as played once half of it, or half a minute, was heard."""
+        path, heard, counted = "", 0, False
+        while True:
+            await self.going.wait()
+            await asyncio.sleep(5)
+            if self.path != path:
+                path, heard, counted = self.path, 0, False
+            if self.paused or path not in self.library.songs:
+                continue
+            heard += 5
+            self.library.stats["seconds"] += 5
+            if not counted and heard >= min(30, self.library.songs[path]["seconds"] / 2):
+                counted = True
+                self.library.played(path)
+
+    async def begin(self):
+        if self.proc and self.proc.returncode is None:
+            return True
+        if not shutil.which("mpv"):
+            say("notice", kind="mpv")
+            return False
+        self.socket.unlink(missing_ok=True)
+        argv = ["mpv", "--no-config", "--idle=yes", "--no-terminal", "--vid=no", "--load-scripts=no", "--ytdl=no", "--osc=no",
+                "--gapless-audio=weak", f"--volume={self.saved['volume']}", "--volume-max=100",
+                f"--input-ipc-server={self.socket}"]
+        plugin = next((p for p in MPRIS if os.path.exists(p)), None)
+        if plugin:
+            argv.append("--script=" + plugin)
+        self.proc = await asyncio.create_subprocess_exec(
+            *argv, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
+        for _ in range(100):
+            try:
+                reader, self.writer = await asyncio.open_unix_connection(str(self.socket), limit=1 << 24)
+                break
+            except OSError:
+                await asyncio.sleep(0.05)
+        else:
+            stop(self.proc)
+            say("notice", kind="mpv")
+            return False
+        spawn(self.listen(reader))
+        for i, name in enumerate(("pause", "path", "volume")):
+            await self.ask("observe_property", i + 1, name)
+        await self.repeat(self.saved["repeat"])
+        await self.tune()
+        return True
+
+    async def ask(self, *command):
+        if not self.writer:
+            return None
+        self.number += 1
+        answer = self.waiting[self.number] = asyncio.get_running_loop().create_future()
+        try:
+            self.writer.write(json.dumps({"command": command, "request_id": self.number}).encode() + b"\n")
+            await self.writer.drain()
+            return await asyncio.wait_for(answer, 5)
+        except (OSError, asyncio.TimeoutError):
+            return None
+
+    async def listen(self, reader):
+        async for line in reader:
+            try:
+                got = json.loads(line)
+            except ValueError:
+                continue
+            if "event" not in got:
+                answer = self.waiting.pop(got.get("request_id"), None)
+                if answer and not answer.done():
+                    answer.set_result(got.get("data") if got.get("error") == "success" else None)
+            elif got["event"] == "property-change":
+                self.changed(got.get("name"), got.get("data"))
+            elif got["event"] in ("playback-restart", "seek"):
+                spawn(self.look())
+        self.writer = None
+        for answer in self.waiting.values():
+            if not answer.done():
+                answer.set_result(None)
+        self.waiting.clear()
+        self.path, self.paused, self.position = "", True, 0
+        self.tell()
+
+    def changed(self, name, value):
+        if name == "pause":
+            self.paused = bool(value)
+            spawn(self.look())
+        elif name == "path" and (value or "") != self.path:
+            self.path, self.position = value or "", 0
+            if self.path:
+                self.saved["last"] = self.path
+                self.save()
+            self.tell()
+        elif name == "volume" and value is not None and round(value) != self.saved["volume"]:
+            self.saved["volume"] = round(value)
+            self.save()
+            self.tell()
+
+    async def look(self):
+        self.position = await self.ask("get_property", "time-pos") or 0
+        self.tell()
+
+    def save(self):
+        write_json(self.file, self.saved)
+
+    async def play(self, paths, index):
+        await self.library.ready.wait()
+        paths = [p for p in paths if p in self.library.songs]
+        if not paths:
+            return
+        index = max(0, min(index, len(paths) - 1))
+        async with self.lock:
+            if not await self.begin():
+                return
+            self.order = list(paths)
+            self.queue = self.mixed(paths[index]) if self.saved["shuffle"] else list(paths)
+            self.quiet = True
+            now = self.queue.index(paths[index])
+            await self.ask("loadfile", self.queue[now], "replace")
+            await self.ask("set_property", "pause", False)
+            await self.around(now)
+            self.quiet = False
+            self.path, self.paused, self.position = self.queue[now], False, 0
+            self.saved["queue"], self.saved["last"] = self.order, self.path
+            self.save()
+            self.tell()
+
+    def mixed(self, first):
+        rest = list(self.order)
+        rest.remove(first)
+        random.shuffle(rest)
+        return [first] + rest
+
+    async def around(self, now):
+        """Put the rest of the queue around the song that plays, without interrupting it."""
+        for path in self.queue[:now] + self.queue[now + 1:]:
+            await self.ask("loadfile", path, "append")
+        if now:
+            await self.ask("playlist-move", 0, now + 1)
+
+    async def shuffle(self, on):
+        self.saved["shuffle"] = on
+        self.save()
+        async with self.lock:
+            if self.path in self.order:
+                self.queue = self.mixed(self.path) if on else list(self.order)
+                await self.ask("playlist-clear")
+                await self.around(self.queue.index(self.path))
+        self.tell()
+
+    async def repeat(self, mode):
+        self.saved["repeat"] = mode if mode in ("off", "all", "one") else "off"
+        self.save()
+        await self.ask("set_property", "loop-playlist", "inf" if mode == "all" else "no")
+        await self.ask("set_property", "loop-file", "inf" if mode == "one" else "no")
+        self.tell()
+
+    async def volume(self, value):
+        self.saved["volume"] = max(0, min(100, round(value)))
+        self.save()
+        await self.ask("set_property", "volume", self.saved["volume"])
+        self.tell()
+
+    async def toggle(self):
+        if self.path:
+            await self.ask("cycle", "pause")
+            return
+        # nothing plays: go on with the last queue, or start with all songs
+        await self.library.ready.wait()
+        paths = [p for p in self.saved.get("queue", []) if p in self.library.songs]
+        if not paths:
+            paths = [s["path"] for s in sorted(self.library.songs.values(), key=lambda s: -s["added"])]
+        last = self.saved.get("last")
+        await self.play(paths, paths.index(last) if last in paths else 0)
+
+    async def previous(self):
+        if (await self.ask("get_property", "time-pos") or 0) > 4:
+            await self.ask("seek", 0, "absolute")
+        else:
+            await self.ask("playlist-prev")
+
+    async def move(self, old, new):
+        """mpv puts an entry in front of the one it is given, so moving down needs one more."""
+        await self.ask("playlist-move", old, new if new < old else new + 1)
+        self.queue.insert(new, self.queue.pop(old))
+
+    async def enqueue(self, path, after):
+        """Play a song next, or after everything else."""
+        if path not in self.library.songs or path == self.path:
+            return
+        if not self.path:
+            await self.play([path], 0)
+            return
+        async with self.lock:
+            if path not in self.queue:
+                await self.ask("loadfile", path, "append")
+                self.queue.append(path)
+                self.order.insert(self.order.index(self.path) + 1 if after else len(self.order), path)
+            old, now = self.queue.index(path), self.queue.index(self.path)
+            await self.move(old, len(self.queue) - 1 if not after else now if old < now else now + 1)
+            self.saved["queue"] = self.order
+            self.save()
+        self.tell()
+
+    async def put(self, path, index):
+        async with self.lock:
+            if path in self.queue:
+                await self.move(self.queue.index(path), max(0, min(index, len(self.queue) - 1)))
+                if not self.saved["shuffle"]:
+                    self.order = list(self.queue)
+                    self.saved["queue"] = self.order
+                    self.save()
+        self.tell()
+
+    async def jump(self, path):
+        if path in self.queue:
+            await self.ask("playlist-play-index", self.queue.index(path))
+            await self.ask("set_property", "pause", False)
+
+    async def only(self):
+        """Empty the queue except for the song that plays."""
+        await self.ask("playlist-clear")
+        self.queue = self.order = [self.path] if self.path else []
+        self.saved["queue"] = self.order
+        self.save()
+        self.tell()
+
+    async def forget(self, path):
+        """Take a song that is about to be removed out of the queue."""
+        if path in self.queue:
+            await self.ask("playlist-remove", self.queue.index(path))
+            self.queue.remove(path)
+            if path in self.order:
+                self.order.remove(path)
+            self.tell()
+
+    def close(self):
+        stop(self.proc)
+        self.socket.unlink(missing_ok=True)
+
+
+TASKS = set()
+
+
+def spawn(work):
+    task = asyncio.ensure_future(work)
+    TASKS.add(task)
+    task.add_done_callback(done)
+
+
+def done(task):
+    TASKS.discard(task)
+    if not task.cancelled() and task.exception():
+        error = task.exception()
+        print(f"{type(error).__name__}: {error}", file=sys.stderr, flush=True)
+
+
+async def show(path):
+    """Open the file manager with the song selected, or else its folder."""
+    link = "file://" + urllib.parse.quote(path)
+    if shutil.which("gdbus"):
+        code, _, _ = await run("gdbus", "call", "--session", "--dest", "org.freedesktop.FileManager1", "--object-path",
+                               "/org/freedesktop/FileManager1", "--method", "org.freedesktop.FileManager1.ShowItems", f"['{link}']", "")
+        if code == 0:
+            return
+    if shutil.which("xdg-open"):
+        await run("xdg-open", os.path.dirname(path))
+
+
+async def handle(cmd, library, downloads, player, lyrics):
+    name = cmd.get("cmd")
+    if name == "scan":
+        await library.scan()
+    elif name == "search":
+        await downloads.search(str(cmd["query"]))
+    elif name == "download":
+        downloads.start(cmd["id"], cmd["title"], cmd["artist"])
+    elif name == "cancel":
+        downloads.cancel(cmd["id"])
+    elif name == "remove":
+        if await library.remove(cmd["path"]):
+            await player.forget(cmd["path"])
+    elif name == "play":
+        await player.play(cmd["paths"], cmd["index"])
+    elif name in ("toggle", "previous"):
+        await getattr(player, name)()
+    elif name == "config":
+        downloads.config(cmd)
+        lyrics.online = downloads.online and bool(cmd.get("lyricsOnline"))
+        await player.config(cmd)
+    elif name == "lyrics":
+        await lyrics.find(cmd["path"])
+    elif name == "love" and cmd["path"] in library.songs:
+        library.note(cmd["path"], loved=bool(cmd["value"]))
+    elif name == "show" and cmd["path"] in library.songs:
+        await show(cmd["path"])
+    elif name == "forget-searches":
+        downloads.remember("")
+    elif name in ("queue-next", "queue-add"):
+        await player.enqueue(cmd["path"], name == "queue-next")
+    elif name == "queue-put":
+        await player.put(cmd["path"], int(cmd["index"]))
+    elif name == "queue-go":
+        await player.jump(cmd["path"])
+    elif name == "queue-take" and cmd["path"] != player.path:
+        await player.forget(cmd["path"])
+    elif name == "queue-only":
+        await player.only()
+    elif name == "next":
+        await player.ask("playlist-next")
+    elif name == "seek":
+        await player.ask("seek", cmd["seconds"], "absolute")
+    elif name in ("volume", "shuffle", "repeat"):
+        await getattr(player, name)(cmd["value"])
+    elif name == "list-new":
+        id_ = "%x" % time.time_ns()
+        songs = [p for p in cmd.get("songs", []) if p in library.songs]
+        library.lists.append({"id": id_, "name": str(cmd["name"]).strip()[:80] or "?", "songs": songs})
+        library.save_lists()
+    elif name in ("list-name", "list-add", "list-take", "list-remove"):
+        entry = library.change(cmd["id"])
+        if not entry:
+            return
+        if name == "list-name" and str(cmd["name"]).strip():
+            entry["name"] = str(cmd["name"]).strip()[:80]
+        elif name == "list-add" and cmd["path"] in library.songs and cmd["path"] not in entry["songs"]:
+            entry["songs"].append(cmd["path"])
+        elif name == "list-take":
+            entry["songs"] = [p for p in entry["songs"] if p != cmd["path"]]
+        elif name == "list-remove":
+            library.lists.remove(entry)
+        library.save_lists()
+
+
+async def main():
+    data, cache, run_dir = (Path(p) for p in sys.argv[1:4])
+    for folder in (data, cache, run_dir):
+        folder.mkdir(parents=True, exist_ok=True)
+    chosen = sys.argv[4] if len(sys.argv) > 4 else ""
+    library = Library(data, cache, Path(chosen).expanduser() if chosen else music_dir())
+    downloads = Downloads(library, data, cache)
+    lyrics = Lyrics(library, cache)
+    player = Player(library, data, run_dir)
+
+    say("ready", missing=[p for p in ("mpv", "yt-dlp", "ffmpeg") if not shutil.which(p)])
+    player.tell()
+    library.tell_lists()
+    downloads.tell()
+    spawn(player.tally())
+    if shutil.which("ffprobe"):
+        spawn(library.scan())
+    else:
+        library.ready.set()
+
+    loop = asyncio.get_running_loop()
+    stdin = asyncio.StreamReader(limit=1 << 24)
+    await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(stdin), sys.stdin)
+    ended = asyncio.Event()
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        loop.add_signal_handler(sig, ended.set)
+
+    async def listen():
+        async for line in stdin:
+            try:
+                spawn(handle(json.loads(line), library, downloads, player, lyrics))
+            except ValueError:
+                pass
+        ended.set()
+
+    reading = asyncio.ensure_future(listen())
+    await ended.wait()
+    reading.cancel()
+    downloads.close()
+    player.close()
+    write_json(library.stats_file, library.stats)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

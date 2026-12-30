@@ -1,0 +1,256 @@
+{
+  "schema": 1,
+  "id": "sirovael.music-player",
+  "name": "@title",
+  "version": "1.0.0",
+  "description": "@description",
+  "authors": [
+    "Sirovael"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/Sirovael/serpantinum-music-player",
+  "tags": [
+    "music",
+    "player",
+    "download",
+    "downloader",
+    "youtube",
+    "playlist",
+    "lyrics",
+    "visualizer"
+  ],
+  "serpantinum": ">=2.8.3",
+  "api": 1,
+  "icon": "󰌳",
+  "i18n": "i18n",
+  "permissions": [
+    "exec",
+    "network"
+  ],
+  "programs": [
+    "python3",
+    "mpv",
+    "serpantinum-audio",
+    "yt-dlp",
+    "ffmpeg",
+    {
+      "name": "gio",
+      "optional": true
+    }
+  ],
+  "main": "Main.qml",
+  "contributes": {
+    "barModules": [
+      {
+        "id": "music",
+        "name": "@name",
+        "icon": "󰌳",
+        "face": "BarMusic.qml"
+      }
+    ],
+    "popups": [
+      {
+        "id": "mini",
+        "file": "PlayerPopup.qml",
+        "width": 330,
+        "height": 540,
+        "anchor": "bar"
+      },
+      {
+        "id": "player",
+        "file": "PlayerPopup.qml",
+        "width": 900,
+        "height": 600,
+        "anchor": "bar"
+      },
+      {
+        "id": "large",
+        "file": "PlayerPopup.qml",
+        "width": 1280,
+        "height": 780,
+        "anchor": "bar"
+      }
+    ],
+    "widgets": [
+      {
+        "id": "player",
+        "name": "@w_player",
+        "icon": "󰌳",
+        "category": "media",
+        "file": "WidgetCard.qml",
+        "defaultWidth": 400,
+        "defaultHeight": 160,
+        "settings": [
+          {
+            "key": "card",
+            "type": "switch",
+            "label": "@w_card",
+            "description": "@w_card_more",
+            "default": true
+          },
+          {
+            "key": "controls",
+            "type": "switch",
+            "label": "@w_controls",
+            "default": true
+          }
+        ]
+      },
+      {
+        "id": "vinyl",
+        "name": "@w_vinyl",
+        "icon": "󰀥",
+        "category": "media",
+        "file": "WidgetVinyl.qml",
+        "defaultWidth": 260,
+        "defaultHeight": 320,
+        "settings": [
+          {
+            "key": "card",
+            "type": "switch",
+            "label": "@w_card",
+            "description": "@w_card_more",
+            "default": true
+          },
+          {
+            "key": "controls",
+            "type": "switch",
+            "label": "@w_controls",
+            "default": true
+          }
+        ]
+      },
+      {
+        "id": "cover",
+        "name": "@w_cover",
+        "icon": "󰋩",
+        "category": "media",
+        "file": "WidgetCover.qml",
+        "defaultWidth": 280,
+        "defaultHeight": 280,
+        "settings": [
+          {
+            "key": "card",
+            "type": "switch",
+            "label": "@w_card",
+            "description": "@w_card_more",
+            "default": false
+          },
+          {
+            "key": "controls",
+            "type": "switch",
+            "label": "@w_controls",
+            "default": true
+          }
+        ]
+      },
+      {
+        "id": "strip",
+        "name": "@w_strip",
+        "icon": "󰛼",
+        "category": "media",
+        "file": "WidgetStrip.qml",
+        "defaultWidth": 460,
+        "defaultHeight": 72,
+        "settings": [
+          {
+            "key": "card",
+            "type": "switch",
+            "label": "@w_card",
+            "description": "@w_card_more",
+            "default": true
+          },
+          {
+            "key": "controls",
+            "type": "switch",
+            "label": "@w_controls",
+            "default": true
+          }
+        ]
+      },
+      {
+        "id": "sound",
+        "name": "@w_sound",
+        "icon": "󱑽",
+        "category": "media",
+        "file": "WidgetSound.qml",
+        "defaultWidth": 520,
+        "defaultHeight": 200,
+        "settings": [
+          {
+            "key": "card",
+            "type": "switch",
+            "label": "@w_card",
+            "description": "@w_card_more",
+            "default": false
+          },
+          {
+            "key": "wave",
+            "type": "switch",
+            "label": "@w_wave",
+            "default": false
+          }
+        ]
+      },
+      {
+        "id": "lyrics",
+        "name": "@w_lyrics",
+        "icon": "󰍩",
+        "category": "media",
+        "file": "WidgetLyrics.qml",
+        "defaultWidth": 420,
+        "defaultHeight": 260,
+        "settings": [
+          {
+            "key": "card",
+            "type": "switch",
+            "label": "@w_card",
+            "description": "@w_card_more",
+            "default": true
+          }
+        ]
+      }
+    ],
+    "launcher": [
+      {
+        "id": "songs",
+        "file": "LauncherSongs.qml",
+        "name": "@tab_songs",
+        "icon": "󰌳",
+        "prefix": "music",
+        "global": false,
+        "tab": false,
+        "placeholder": "@filter_hint"
+      }
+    ],
+    "settingsTabs": [
+      {
+        "id": "options",
+        "file": "SettingsWindowTab.qml",
+        "name": "@name",
+        "icon": "󰌳",
+        "keywords": "@keywords"
+      }
+    ],
+    "menuItems": [
+      {
+        "id": "open",
+        "name": "@name",
+        "icon": "󰌳",
+        "action": {
+          "popup": "player"
+        }
+      }
+    ],
+    "additions": [
+      {
+        "id": "panel",
+        "place": "system.section",
+        "name": "@name",
+        "icon": "󰌳",
+        "file": "PanelPlayer.qml"
+      }
+    ],
+    "settings": "SettingsDetails.qml"
+  }
+}
