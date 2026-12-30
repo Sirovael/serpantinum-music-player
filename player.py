@@ -391,6 +391,20 @@ class Downloads:
         self.results = max(5, min(50, int(values.get("results", 20))))
         self.format = values.get("format", "best")
         self.gate = asyncio.Semaphore(max(1, min(6, int(values.get("atOnce", 2)))))
+        if not self.online:
+            self.disconnect()
+
+    def disconnect(self):
+        """The network permission is gone: end every search and download that still uses it."""
+        if self.finding:
+            stop(self.finding)
+            self.finding = None
+            say("results", query=self.query, items=[], problem="network")
+        for id_, proc in list(self.running.items()):
+            # when yt-dlp has ended, only work on this computer is left
+            if proc is None or proc.returncode is None:
+                stop(self.running.pop(id_))
+                say("download", id=id_, state="error", problem="network")
 
     def remember(self, query):
         self.recent = ([query] + [q for q in self.recent if q.lower() != query.lower()])[:8] if query else []
@@ -412,6 +426,8 @@ class Downloads:
             "yt-dlp", "--ignore-config", "--no-playlist", "--flat-playlist", "--no-warnings", "-J", "--", wanted,
             stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             start_new_session=True)
+        if not self.online:     # taken away while yt-dlp was starting
+            self.disconnect()
         out, err = await proc.communicate()
         if self.finding is not proc or self.query != query:
             return
@@ -469,9 +485,14 @@ class Downloads:
                 "--embed-metadata", "--write-thumbnail",
                 "--progress-template", "download:at %(progress._percent_str)s",
                 "-o", str(folder / "song.%(ext)s")]
-        proc = self.running[id_] = await asyncio.create_subprocess_exec(
+        proc = await asyncio.create_subprocess_exec(
             *argv, "--", "https://www.youtube.com/watch?v=" + id_, stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, start_new_session=True)
+        if id_ not in self.running:     # stopped while yt-dlp was starting
+            stop(proc)
+            await proc.communicate()
+            return
+        self.running[id_] = proc
         errors = asyncio.ensure_future(proc.stderr.read())
         last = -1
         async for line in proc.stdout:

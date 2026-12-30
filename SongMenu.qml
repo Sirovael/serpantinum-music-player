@@ -52,8 +52,8 @@ Item {
         id: card
         plugin: root.plugin
         shown: root.visible
-        // It covers other cards, so it can't be as see-through as they are
-        baseColor: root.look.surface0
+        // It covers other cards, so it is lighter than they are and can't be as see-through
+        baseColor: root.look.surface1
         color: Qt.alpha(baseColor, Math.max(0.98, root.look.see))
         width: root.plugin.s(218)
         height: column.height + root.plugin.s(12)
@@ -62,8 +62,6 @@ Item {
         opacity: Math.min(1, root.reveal * 1.4)
         scale: 0.7 + 0.3 * root.reveal
         transformOrigin: Item.TopLeft
-        border.width: 1
-        border.color: Qt.alpha(root.look.accent, 0.3)
 
         Column {
             id: column

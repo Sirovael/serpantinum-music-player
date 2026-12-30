@@ -34,14 +34,22 @@ BarFace {
             pause.restart();
             return;
         }
-        const volume = Math.max(0, Math.min(100, main.volume + (delta > 0 ? 5 : -5)));
-        main.setVolume(volume);
-        plugin.osd.show({ "icon": Icons.volume, "title": plugin.t("volume", "Player volume"), "value": volume, "onMoved": value => main.setVolume(Math.round(value)) });
+        volumeWheel.feed(delta);
     }
     onSongChanged: if (!isPreview) hop()
 
     // One turn of the wheel is one song, although a touchpad sends many small ones
     Timer { id: pause; interval: 350 }
+
+    // The small steps of a touchpad add up to one full step of the wheel
+    WheelStepper {
+        id: volumeWheel
+        onStepped: step => {
+            const volume = Math.max(0, Math.min(100, root.main.volume + step * 5));
+            root.main.setVolume(volume);
+            root.plugin.osd.show({ "icon": Icons.volume, "title": root.plugin.t("volume", "Player volume"), "value": volume, "onMoved": value => root.main.setVolume(Math.round(value)) });
+        }
+    }
 
     function run(what) {
         if (!main || isPreview) return;

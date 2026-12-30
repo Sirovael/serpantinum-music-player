@@ -208,8 +208,6 @@ Column {
                     height: root.plugin.s(92)
                     plugin: root.plugin
                     baseColor: on ? root.look.chosen : lookArea.containsMouse ? root.look.surface1 : root.look.surface0
-                    border.width: on ? 2 : 0
-                    border.color: root.look.accentText
                     scale: lookArea.pressed ? 0.95 : 1
                     Behavior on scale { NumberAnimation { duration: root.look.ms(280); easing.type: Easing.OutBack } }
 

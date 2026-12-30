@@ -217,7 +217,7 @@
         "file": "LauncherSongs.qml",
         "name": "@tab_songs",
         "icon": "󰌳",
-        "prefix": "music",
+        "prefix": "music ",
         "global": false,
         "tab": false,
         "placeholder": "@filter_hint"

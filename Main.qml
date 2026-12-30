@@ -115,7 +115,9 @@ PluginMain {
                 root.path = "";
                 root.playing = false;
                 root.searching = false;
-                root.notice = code === -1 ? plugin.t("err_missing", "{program} isn't installed").replace("{program}", "python3") : plugin.t("err_helper", "The player stopped. Open it again to restart it.");
+                root.notice = !root.runs ? plugin.t("err_exec", "Allow this plugin to run commands in Settings > Plugins")
+                    : code === -1 ? plugin.t("err_missing", "{program} isn't installed").replace("{program}", "python3")
+                    : plugin.t("err_helper", "The player stopped. Open it again to restart it.");
             }
         });
         _job = job;

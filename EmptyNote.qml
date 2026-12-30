@@ -2,7 +2,8 @@ import QtQuick
 import qs.sdk
 import qs.reusables
 
-// What a list shows when it has nothing: a shape that keeps changing, a line and a hint
+// What a list shows when it has nothing: a shape, a line and a hint. It may stay on the desktop
+// for hours, so nothing in it moves after it has appeared.
 Column {
     id: root
 
@@ -37,45 +38,18 @@ Column {
         }
 
         Cookie {
-            id: shape
-            readonly property var forms: [[9, 0.06], [5, 0.1], [7, 0.07], [4, 0.09], [12, 0.05]]
-            property int kind: 0
             anchors.fill: parent
             visible: !root.busy
             color: Qt.alpha(root.look.surface1, Math.max(0.35, root.look.see))
-            form: forms[kind]
-
-            RotationAnimation on rotation {
-                running: root.visible && root.look.moves && !root.busy
-                loops: Animation.Infinite
-                from: 0
-                to: 360
-                duration: root.look.ms(19000)
-            }
-            Timer {
-                interval: 1900
-                repeat: true
-                running: root.visible && root.look.moves && !root.busy
-                onTriggered: shape.kind = (shape.kind + 1) % shape.forms.length
-            }
+            form: [9, 0.06]
         }
 
         PluginIcon {
-            id: glyph
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: (parent.height - height) / 2 + lift
-            property real lift: 0
+            anchors.centerIn: parent
             visible: !root.busy
             text: root.icon
             color: root.look.accentText
             font.pixelSize: root.look.f(36)
-
-            SequentialAnimation on lift {
-                running: root.visible && root.look.moves && !root.busy
-                loops: Animation.Infinite
-                NumberAnimation { to: -root.plugin.s(4); duration: root.look.ms(1100); easing.type: Easing.InOutSine }
-                NumberAnimation { to: root.plugin.s(4); duration: root.look.ms(1100); easing.type: Easing.InOutSine }
-            }
         }
     }
 

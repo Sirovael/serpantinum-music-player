@@ -271,6 +271,7 @@ Item {
 
                     // The wheel moves the page, and the shelf only with Shift or at its own edge of the pointer
                     WheelHandler {
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                         acceptedModifiers: Qt.ShiftModifier
                         onWheel: event => line.contentX = Math.max(0, Math.min(line.contentWidth - line.width, line.contentX - (event.angleDelta.y || event.angleDelta.x)))
                     }
