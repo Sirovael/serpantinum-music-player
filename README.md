@@ -1,6 +1,6 @@
 # Music player and downloader for Serpantinum
 
-**Download music and play it**, without leaving the shell. Search YouTube, click download, and the song is saved as an audio file in your Music folder. Sort your songs into playlists and play them offline, all in the look of Serpantinum's Material widgets.
+**Download music and play it**, without leaving the shell. Search YouTube Music and SoundCloud, click download, and the song is saved as an audio file in your Music folder. Sort your songs into playlists and play them offline, all in the look of Serpantinum's Material widgets.
 
 ![The player playing a song, with the sound drawn around the cover](screenshots/playing.png)
 
@@ -17,12 +17,12 @@ The mini player, under its bar button.
 
 ## Downloading music
 
-1. Open the player and go to **Search**. Type a song or an artist, or paste a YouTube link.
+1. Open the player and go to **Search**. Type a song or an artist, or paste a YouTube link. The results are songs only, no videos; a logo on each one shows whether it is from YouTube or SoundCloud.
 2. Click the download button beside a result. Several songs can download at the same time, and a strip at the top shows how far they are on every page. If one doesn't work, you can try it again from there.
 3. The song appears under **Songs** with its cover. The title and artist are written into the file. From there you can play it, love it or add it to playlists.
 
 - Songs are normal audio files in your Music folder (or another folder you choose), so other players can use them too.
-- They keep the best sound YouTube has. You can also have them saved as M4A or MP3.
+- They keep the best sound there is online. You can also have them saved as M4A or MP3.
 - Songs you already have in that folder show up as well.
 - Paste the link of a YouTube playlist to see its songs (up to 200). **Download all** saves them into a playlist of the same name, in the same order. A link to a video only ever gives you that one song.
 
@@ -30,7 +30,7 @@ Only download what you are allowed to.
 
 ## What it has
 
-- **Search and downloads** from YouTube through `yt-dlp`.
+- **Search and downloads** from YouTube Music and SoundCloud, with `yt-dlp`. SoundCloud songs that only paying listeners can hear in full are left out.
 - **Playlists** of your downloaded songs, sorted by dragging, with your own picture as the cover. Open a playlist and click its cover to choose one.
 - **Player** in three sizes (mini, normal, large) with pages for home, search, songs, playlists, lyrics and queue, and settings.
 - **Lyrics** that follow the song. Click a line to go there.
@@ -112,7 +112,7 @@ Deleting a playlist never deletes its songs. Deleting a song moves the file to t
 
 ## Privacy
 
-- Searches and downloads go to YouTube through yt-dlp, and covers in the search results are loaded from YouTube's image server.
+- Searches go to YouTube Music and SoundCloud, and downloads to the one that has the song. Covers in the search results are loaded from their image servers.
 - While lyrics are shown for a song that has none of its own, its title, artist and length go to lrclib.net. Turn off "Find lyrics online" to stop that.
 
 Nothing else leaves the computer.

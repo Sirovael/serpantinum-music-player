@@ -118,6 +118,15 @@ Item {
                         function onSaved(id) { if (id === row.modelData) row.celebrate(); }
                     }
 
+                    // Where the song comes from. One width for both logos, so they stand in line
+                    PluginIcon {
+                        Layout.preferredWidth: root.plugin.s(24)
+                        horizontalAlignment: Text.AlignHCenter
+                        text: row.modelData.indexOf("sc:") === 0 ? Icons.soundcloud : Icons.youtube
+                        color: root.look.sub
+                        font.pixelSize: root.look.f(18)
+                    }
+
                     PluginText {
                         visible: row.busy
                         property real shown: row.job ? row.job.progress : 0

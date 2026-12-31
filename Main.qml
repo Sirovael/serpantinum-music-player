@@ -289,7 +289,7 @@ PluginMain {
             "blocked": plugin.t("err_blocked", "YouTube wants to check you're not a robot. Wait a while and try again."),
             "offline": plugin.t("err_offline", "No internet connection"),
             "network": plugin.t("err_network", "Allow this plugin to use the network in Settings > Plugins"),
-            "unavailable": plugin.t("err_unavailable", "This video isn't available"),
+            "unavailable": plugin.t("err_unavailable", "This song isn't available"),
             "full": plugin.t("err_full", "The disk is full"),
             "picture": plugin.t("err_picture", "That picture can't be used. Try another one."),
             "folder": plugin.t("err_folder", "Can't write to the music folder"),

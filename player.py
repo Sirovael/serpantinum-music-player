@@ -12,6 +12,7 @@ import base64
 import colorsys
 import hashlib
 import importlib.util
+import itertools
 import json
 import os
 import random
@@ -29,6 +30,9 @@ AUDIO = {".mp3", ".m4a", ".opus", ".ogg", ".oga", ".flac", ".wav", ".aac", ".wma
 MPRIS = ("/usr/lib/mpv-mpris/mpris.so", "/usr/lib/mpv/scripts/mpris.so", "/etc/mpv/scripts/mpris.so",
          "/usr/share/mpv/scripts/mpris.so", "/usr/lib64/mpv/mpris.so")
 LYRICS = "https://lrclib.net/api/"
+SONGS = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false"
+ONLY_SONGS = "EgWKAQIIAWoKEAkQBRADEAoQEA=="     # the "Songs" filter of YouTube Music
+ID = re.compile(r"[\w-]{11}|sc:\d+")            # of a song on YouTube, or on SoundCloud
 PLAYLIST = re.compile(r"youtube\.com/playlist\?\S*?\blist=([\w-]{10,})")
 LINK = re.compile(r"(?:youtube\.com/\S*?[?&]v=|youtube\.com/shorts/|youtu\.be/)([\w-]{11})")
 NOISE = re.compile(
@@ -92,6 +96,21 @@ def tidy(title, artist):
         if re.search(r"(?<!\w)" + re.escape(artist) + r"(?!\w)", parts[0], re.I):
             return parts[1], parts[0]
     return song, artist
+
+
+def address(id_):
+    return "https://api.soundcloud.com/tracks/" + id_[3:] if id_.startswith("sc:") else "https://www.youtube.com/watch?v=" + id_
+
+
+def every(data, key):
+    """All values of that key, however deep they are."""
+    if isinstance(data, dict):
+        if key in data:
+            yield data[key]
+        data = list(data.values())
+    if isinstance(data, list):
+        for part in data:
+            yield from every(part, key)
 
 
 def file_name(text):
@@ -530,13 +549,18 @@ class Downloads:
             return
         link, whole = LINK.search(query), PLAYLIST.search(query)
         wanted = ("https://www.youtube.com/watch?v=" + link[1] if link else
-                  "https://www.youtube.com/playlist?list=" + whole[1] if whole else f"ytsearch{self.results}:{query}")
+                  "https://www.youtube.com/playlist?list=" + whole[1] if whole else f"scsearch{self.results}:{query}")
         proc = self.finding = await asyncio.create_subprocess_exec(
             "yt-dlp", "--ignore-config", "--no-playlist", "--flat-playlist", "--no-warnings", "--playlist-end", "200", "-J", "--", wanted,
             stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             start_new_session=True)
         if not self.online:     # taken away while yt-dlp was starting
             self.disconnect()
+            await proc.communicate()
+            return
+        if not link and not whole:
+            await self.search_songs(query, proc)
+            return
         out, err = await proc.communicate()
         if self.finding is not proc or self.query != query:
             return
@@ -557,8 +581,70 @@ class Downloads:
             items.append({"id": id_, "title": title, "artist": artist, "seconds": round(entry["duration"]),
                           "cover": f"https://i.ytimg.com/vi/{id_}/mqdefault.jpg"})
         say("results", query=query, items=items, problem="", list=str(found.get("title") or "") if whole else "")
-        if items and not link and not whole:
+
+    async def search_songs(self, query, proc):
+        """Songs from YouTube Music and, through the yt-dlp that is already running, from SoundCloud, in turns."""
+        (out, err), youtube = await asyncio.gather(proc.communicate(), asyncio.to_thread(self.youtube, query), return_exceptions=True)
+        if self.finding is not proc or self.query != query:
+            return
+        self.finding = None
+        errors = ""
+        if isinstance(youtube, Exception):
+            errors, youtube = str(youtube), []
+        try:
+            soundcloud = self.soundcloud(json.loads(out))
+        except (ValueError, AttributeError):    # nothing, or "null"
+            errors, soundcloud = err.decode("utf-8", "replace") + errors, []
+        items, known = [], set()
+        for item in (i for pair in itertools.zip_longest(youtube, soundcloud) for i in pair if i):
+            name = (item["title"].casefold(), item["artist"].casefold())
+            if name not in known:
+                known.add(name)
+                items.append(item)
+        items = items[:self.results]
+        # one of the two is enough
+        say("results", query=query, items=items, problem=problem(errors) if errors and not items else "", list="")
+        if items:
             self.remember(query)
+
+    @staticmethod
+    def youtube(query):
+        """What YouTube Music has as a song, so no videos. yt-dlp can search there too, but tells no artist and no length."""
+        body = {"context": {"client": {"clientName": "WEB_REMIX", "clientVersion": "1.20241111.01.00", "hl": "en"}},
+                "query": query, "params": ONLY_SONGS}
+        ask = urllib.request.Request(SONGS, json.dumps(body).encode(), {
+            "Content-Type": "application/json", "User-Agent": "Mozilla/5.0", "Origin": "https://music.youtube.com"})
+        with urllib.request.urlopen(ask, timeout=12) as got:
+            found = json.loads(got.read(1 << 23))
+        items = []
+        for entry in every(found, "musicResponsiveListItemRenderer"):
+            id_ = str((entry.get("playlistItemData") or {}).get("videoId") or "")
+            # the title, then "artist • album • 3:20"
+            texts = ["".join(str(run.get("text", "")) for run in runs) for runs in every(entry.get("flexColumns"), "runs")]
+            if not ID.fullmatch(id_) or len(texts) < 2:
+                continue
+            about = texts[1].split(" • ")
+            length = re.fullmatch(r"(?:(\d+):)?(\d+):(\d\d)", about[-1])
+            if not length:
+                continue
+            hours, minutes, seconds = (int(n or 0) for n in length.groups())
+            covers = [c.get("url", "") for some in every(entry.get("thumbnail"), "thumbnails") for c in some]
+            items.append({"id": id_, "title": texts[0], "artist": about[0], "seconds": hours * 3600 + minutes * 60 + seconds,
+                          "cover": re.sub(r"=w\d+-h\d+", "=w300-h300", covers[-1]) if covers else ""})
+        return items
+
+    @staticmethod
+    def soundcloud(found):
+        items = []
+        for entry in found.get("entries") or []:
+            id_, length = "sc:" + str(entry.get("id")), entry.get("duration")
+            # exactly 30 seconds is the taste of a song that only paying listeners get
+            if not ID.fullmatch(id_) or not length or length == 30:
+                continue
+            title, artist = split_name(entry.get("title"), entry.get("uploader"))
+            items.append({"id": id_, "title": title, "artist": artist, "seconds": round(length),
+                          "cover": next((t["url"] for t in entry.get("thumbnails") or [] if t.get("id") == "t300x300"), "")})
+        return items
 
     def start_all(self, name, items):
         """Download a whole YouTube playlist into a playlist of the same name."""
@@ -583,7 +669,7 @@ class Downloads:
             self.library.save_lists()
 
     def start(self, id_, title, artist):
-        if id_ in self.running or not re.fullmatch(r"[\w-]{11}", id_):
+        if id_ in self.running or not ID.fullmatch(id_):
             return
         if not self.online or not shutil.which("yt-dlp"):
             say("download", id=id_, state="error", problem="yt-dlp" if self.online else "network", title=title, artist=artist)
@@ -607,7 +693,7 @@ class Downloads:
 
     async def _fetch(self, id_, title, artist, folder):
         folder.mkdir(parents=True, exist_ok=True)
-        # the best sound YouTube has, kept as it is: converting it could only make it worse
+        # the best sound there is, kept as it is: converting it could only make it worse
         # unless the user wants one kind of file for another device
         kind = {"m4a": ["-f", "bestaudio[ext=m4a]/bestaudio/best", "--audio-format", "m4a"],
                 "mp3": ["-f", "bestaudio/best", "--audio-format", "mp3", "--audio-quality", "0"]}
@@ -617,7 +703,7 @@ class Downloads:
                 "--progress-template", "download:at %(progress._percent_str)s",
                 "-o", str(folder / "song.%(ext)s")]
         proc = await asyncio.create_subprocess_exec(
-            *argv, "--", "https://www.youtube.com/watch?v=" + id_, stdin=asyncio.subprocess.DEVNULL,
+            *argv, "--", address(id_), stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, start_new_session=True)
         if id_ not in self.running:     # stopped while yt-dlp was starting
             stop(proc)
