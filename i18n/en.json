@@ -63,6 +63,8 @@
   "now_playing": "Now playing",
   "pause": "Pause",
   "resume": "Go on",
+  "cover_choose": "Choose a cover",
+  "err_picture": "That picture can't be used. Try another one.",
   "loved": "Loved",
   "listened": "Listened",
   "hours": "{n} h",

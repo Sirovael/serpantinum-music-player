@@ -14,7 +14,7 @@ LauncherProvider {
         const has = words => words.toLowerCase().indexOf(wanted) >= 0;
         const lists = main.playlists.filter(list => list.songs.length > 0 && (wanted === "" || has(list.name)));
         const songs = main.songs.filter(song => wanted === "" || has(song.title + " " + song.artist));
-        const out = lists.slice(0, 3).map(list => ({ "id": "list:" + list.id, "title": list.name, "subtitle": main.countText(list.songs.length), "icon": Icons.playlist }));
+        const out = lists.slice(0, 3).map(list => ({ "id": "list:" + list.id, "title": list.name, "subtitle": main.countText(list.songs.length), "icon": Icons.playlist, "iconPath": list.cover }));
         for (const song of songs.slice(0, 12)) out.push({ "id": "song:" + song.path, "title": song.title, "subtitle": song.artist, "icon": Icons.note, "iconPath": song.cover });
         if (wanted !== "") out.push({ "id": "find:" + text.trim(), "title": plugin.t("launcher_find", "Search YouTube for “{query}”").replace("{query}", text.trim()), "subtitle": plugin.t("name", "Music player"), "icon": Icons.search });
         return out;

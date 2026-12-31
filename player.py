@@ -157,6 +157,7 @@ class Library:
         self.seen_file = cache / "songs.json"
         self.ids_file = data / "downloads.json"
         self.lists_file = data / "playlists.json"
+        self.pictures = data / "pictures"
         self.stats_file = data / "stats.json"
         self.stats = {"songs": {}, "seconds": 0, **read_json(self.stats_file, {})}
         self.seen = read_json(self.seen_file, {})
@@ -292,7 +293,46 @@ class Library:
         self.note(path, plays=self.stats["songs"].get(path, {}).get("plays", 0) + 1, last=round(time.time()))
 
     def tell_lists(self):
-        say("playlists", playlists=self.lists)
+        say("playlists", playlists=[{**p, "cover": self.picture(p)} for p in self.lists])
+
+    def picture(self, entry):
+        """The picture that was chosen for a playlist, or nothing."""
+        path = self.pictures / str(entry.get("cover") or "-")
+        return str(path) if path.is_file() else ""
+
+    async def dress(self, id_, path, colour):
+        """Give a playlist a picture, cut square. It is a copy, so the original can be moved. No path takes it away."""
+        entry = self.change(id_)
+        if not entry:
+            return
+        name = ""
+        if path:
+            if not shutil.which("ffmpeg"):
+                say("notice", kind="ffmpeg")
+                return
+            self.pictures.mkdir(exist_ok=True)
+            name = f"{id_}-{time.time_ns():x}.jpg"
+            target = self.pictures / name
+            # the colour lies behind pictures that are see-through
+            back = colour if re.fullmatch(r"#[0-9a-fA-F]{6}", colour) else "#808080"
+            code, _, _ = await run("ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", f"color={back}:s=600x600", "-i", "file:" + path,
+                                   "-filter_complex", "[1]crop='min(iw,ih)':'min(iw,ih)',scale=600:600[p];[0][p]overlay=format=auto",
+                                   "-frames:v", "1", "-q:v", "3", "file:" + str(target))
+            if code != 0 or self.change(id_) is not entry:
+                target.unlink(missing_ok=True)
+                if code != 0:
+                    say("notice", kind="picture")
+                return
+        self.undress(entry)
+        if name:
+            entry["cover"] = name
+        self.save_lists()
+
+    def undress(self, entry):
+        old = self.picture(entry)
+        if old:
+            os.unlink(old)
+        entry.pop("cover", None)
 
     def change(self, id_):
         return next((p for p in self.lists if p.get("id") == id_), None)
@@ -1101,6 +1141,8 @@ async def handle(cmd, library, downloads, player, lyrics):
         await getattr(player, name)(cmd["value"])
     elif name == "list-new":
         library.new_list(cmd["name"], [p for p in cmd.get("songs", []) if p in library.songs])
+    elif name == "list-cover":
+        await library.dress(cmd["id"], str(cmd["path"]), str(cmd.get("colour", "")))
     elif name in ("list-name", "list-add", "list-take", "list-put", "list-remove"):
         entry = library.change(cmd["id"])
         if not entry:
@@ -1117,6 +1159,7 @@ async def handle(cmd, library, downloads, player, lyrics):
             there = [p for p in entry["songs"] if p in library.songs][max(0, int(cmd["index"])):]
             entry["songs"].insert(entry["songs"].index(there[0]) if there else len(entry["songs"]), cmd["path"])
         elif name == "list-remove":
+            library.undress(entry)
             library.lists.remove(entry)
         library.save_lists()
 

@@ -1,3 +1,4 @@
+import QtCore
 import QtQuick
 import QtQuick.Layouts
 import qs.sdk
@@ -190,13 +191,19 @@ Popup {
                 songs.showArtist(artist);
                 show(2);
             }
+            function chooseCover(id) {
+                coverPicker.list = id;
+                coverPicker.active = true;
+                coverPicker.item.openPicker("");
+            }
             function openNewPlaylist() {
                 lists.waiting = "open";
                 show(3);
             }
 
             function goBack() {
-                if (songMenu.open) songMenu.song = null;
+                if (coverPicker.item && coverPicker.item.opened) coverPicker.item.close();
+                else if (songMenu.open) songMenu.song = null;
                 else if (picker.song) picker.song = null;
                 else if (tab === 3 && lists.goBack()) return true;
                 else return false;
@@ -415,6 +422,27 @@ Popup {
                 plugin: root.plugin
                 onPickRequested: song => picker.song = song
                 onArtistRequested: artist => body.songsBy(artist)
+            }
+
+            // The shell's own window for choosing a picture
+            Loader {
+                id: coverPicker
+                property string list: ""
+                active: false
+                sourceComponent: ImagePicker {
+                    rootObj: root
+                    focus: true
+                    previewWidth: root.plugin.s(240)
+                    titleText: root.plugin.t("cover_choose", "Choose a cover")
+                    imageFilters: ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.gif"]
+                    lastVisitedFolder: StandardPaths.writableLocation(StandardPaths.PicturesLocation)
+                    onImageSelected: path => root.main.dressPlaylist(coverPicker.list, path)
+                    onClosed: root.forceActiveFocus()
+                }
+            }
+            Connections {
+                target: root
+                function onShownChanged() { if (!root.shown && coverPicker.item) coverPicker.item.close(); }
             }
         }
     }

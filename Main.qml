@@ -291,6 +291,7 @@ PluginMain {
             "network": plugin.t("err_network", "Allow this plugin to use the network in Settings > Plugins"),
             "unavailable": plugin.t("err_unavailable", "This video isn't available"),
             "full": plugin.t("err_full", "The disk is full"),
+            "picture": plugin.t("err_picture", "That picture can't be used. Try another one."),
             "folder": plugin.t("err_folder", "Can't write to the music folder"),
             "failed": plugin.t("err_failed", "That didn't work. Try again, or update yt-dlp.")
         };
@@ -428,6 +429,8 @@ PluginMain {
 
     function newPlaylist(name, paths) { send("list-new", { "name": name, "songs": paths || [] }); }
     function renamePlaylist(id, name) { send("list-name", { "id": id, "name": name }); }
+    // A picture from the computer; without one it goes back to the covers of its songs
+    function dressPlaylist(id, path) { send("list-cover", { "id": id, "path": path, "colour": String(look.surface1) }); }
     function removePlaylist(id) { send("list-remove", { "id": id }); }
     function putInPlaylist(id, path, index) { send("list-put", { "id": id, "path": path, "index": index }); }
     function setInPlaylist(id, path, on) { send(on ? "list-add" : "list-take", { "id": id, "path": path }); }

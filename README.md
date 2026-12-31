@@ -31,7 +31,7 @@ Only download what you are allowed to.
 ## What it has
 
 - **Search and downloads** from YouTube through `yt-dlp`.
-- **Playlists** of your downloaded songs, sorted by dragging.
+- **Playlists** of your downloaded songs, sorted by dragging, with your own picture as the cover. Open a playlist and click its cover to choose one.
 - **Player** in three sizes (mini, normal, large) with pages for home, search, songs, playlists, lyrics and queue, and settings.
 - **Lyrics** that follow the song. Click a line to go there.
 - **Queue** that you can sort by dragging and save as a playlist, and "play next" on a right click.
@@ -104,7 +104,7 @@ Instead of `toggle` the second one also takes `next`, `previous`, `love`, `mute`
 ## Where things are
 
 - Songs: your Music folder, or the folder chosen in the settings. Every audio file in it shows up, not only downloaded ones.
-- Playlists, loved songs and play counts: `~/.local/share/serpantinum/plugin-data/sirovael.music-player/`
+- Playlists and their covers, loved songs and play counts: `~/.local/share/serpantinum/plugin-data/sirovael.music-player/`
 - Lyrics: a `.lrc` file with the same name beside the song, lyrics inside the file, or lrclib.net.
 
 Deleting a playlist never deletes its songs. Deleting a song moves the file to the trash.

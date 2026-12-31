@@ -49,8 +49,9 @@ Item {
         return true;
     }
 
-    // Up to three covers for the fan on the card
+    // The chosen picture, or up to three covers for the fan on the card
     function covers(playlist) {
+        if (playlist && playlist.cover) return [main.coverOf(playlist)];
         const found = main.songsOf(playlist).filter(song => song.cover).slice(0, 3).map(song => main.coverOf(song));
         return found.length > 0 ? found : [""];
     }
@@ -238,80 +239,98 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: root.plugin.s(8)
+            spacing: root.plugin.s(14)
 
-            TileButton {
+            ListCover {
+                Layout.preferredWidth: root.plugin.s(84)
+                Layout.preferredHeight: root.plugin.s(84)
                 plugin: root.plugin
-                size: Math.round(root.plugin.s(40))
-                icon: Icons.back
-                present: root.opened !== null
-                baseColor: root.look.surface0
-                onClicked: root.goBack()
+                playlist: root.opened
+                onChoose: root.host.chooseCover(root.openId)
+                onClear: root.main.dressPlaylist(root.openId, "")
             }
-            // the name can be changed right where it stands
-            PluginInput {
-                id: title
+            ColumnLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: root.plugin.s(40)
-                baseColor: root.look.surface0
-                bgOpacity: root.look.see
-                fontPixelSize: root.look.f(15)
-                horizontalPadding: root.plugin.s(12)
-                leadingIcon: Icons.pencil
-                maximumLength: 80
-                onAccepted: value => {
-                    if (value.trim() !== "" && root.opened) root.main.renamePlaylist(root.openId, value);
-                    releaseFocus();
-                }
-            }
-            HoldDelete {
-                size: Math.round(root.plugin.s(40))
-                plugin: root.plugin
-                present: root.opened !== null
-                baseColor: root.look.surface0
-                onTriggered: {
-                    const id = root.openId;
-                    root.openId = "";
-                    root.main.removePlaylist(id);
-                }
-            }
-        }
+                spacing: root.plugin.s(10)
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: root.plugin.s(8)
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: root.plugin.s(8)
 
-            WideButton {
-                owner: root.plugin
-                accent: true
-                visible: root.openedSongs.length > 0 && !root.adding
-                icon: Icons.play
-                text: root.plugin.t("play", "Play")
-                onClicked: root.main.play(root.openedSongs, 0)
-            }
-            WideButton {
-                owner: root.plugin
-                visible: root.openedSongs.length > 0 && !root.adding
-                icon: Icons.shuffle
-                text: root.plugin.t("shuffle", "Shuffle")
-                onClicked: root.main.playMixed(root.openedSongs)
-            }
-            WideButton {
-                owner: root.plugin
-                accent: root.adding
-                visible: root.main.songs.length > 0
-                icon: root.adding ? Icons.check : Icons.add
-                text: root.adding ? root.plugin.t("done", "Done") : root.plugin.t("add_songs", "Add songs")
-                onClicked: root.adding = !root.adding
-            }
-            Item { Layout.fillWidth: true }
-            PluginText {
-                id: count
-                text: root.main.countText(root.openedSongs.length)
-                color: root.look.sub
-                font.pixelSize: root.look.f(12)
-                onTextChanged: bump.restart()
-                NumberAnimation { id: bump; target: count; property: "scale"; from: 1.3; to: 1; duration: root.look.ms(420); easing.type: Easing.OutBack }
+                    TileButton {
+                        plugin: root.plugin
+                        size: Math.round(root.plugin.s(40))
+                        icon: Icons.back
+                        present: root.opened !== null
+                        baseColor: root.look.surface0
+                        onClicked: root.goBack()
+                    }
+                    // the name can be changed right where it stands
+                    PluginInput {
+                        id: title
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: root.plugin.s(40)
+                        baseColor: root.look.surface0
+                        bgOpacity: root.look.see
+                        fontPixelSize: root.look.f(15)
+                        horizontalPadding: root.plugin.s(12)
+                        leadingIcon: Icons.pencil
+                        maximumLength: 80
+                        onAccepted: value => {
+                            if (value.trim() !== "" && root.opened) root.main.renamePlaylist(root.openId, value);
+                            releaseFocus();
+                        }
+                    }
+                    HoldDelete {
+                        size: Math.round(root.plugin.s(40))
+                        plugin: root.plugin
+                        present: root.opened !== null
+                        baseColor: root.look.surface0
+                        onTriggered: {
+                            const id = root.openId;
+                            root.openId = "";
+                            root.main.removePlaylist(id);
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: root.plugin.s(8)
+
+                    WideButton {
+                        owner: root.plugin
+                        accent: true
+                        visible: root.openedSongs.length > 0 && !root.adding
+                        icon: Icons.play
+                        text: root.plugin.t("play", "Play")
+                        onClicked: root.main.play(root.openedSongs, 0)
+                    }
+                    WideButton {
+                        owner: root.plugin
+                        visible: root.openedSongs.length > 0 && !root.adding
+                        icon: Icons.shuffle
+                        text: root.plugin.t("shuffle", "Shuffle")
+                        onClicked: root.main.playMixed(root.openedSongs)
+                    }
+                    WideButton {
+                        owner: root.plugin
+                        accent: root.adding
+                        visible: root.main.songs.length > 0
+                        icon: root.adding ? Icons.check : Icons.add
+                        text: root.adding ? root.plugin.t("done", "Done") : root.plugin.t("add_songs", "Add songs")
+                        onClicked: root.adding = !root.adding
+                    }
+                    Item { Layout.fillWidth: true }
+                    PluginText {
+                        id: count
+                        text: root.main.countText(root.openedSongs.length)
+                        color: root.look.sub
+                        font.pixelSize: root.look.f(12)
+                        onTextChanged: bump.restart()
+                        NumberAnimation { id: bump; target: count; property: "scale"; from: 1.3; to: 1; duration: root.look.ms(420); easing.type: Easing.OutBack }
+                    }
+                }
             }
         }
 
