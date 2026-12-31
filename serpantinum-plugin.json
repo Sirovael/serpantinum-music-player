@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "sirovael.music-player",
   "name": "@title",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "@description",
   "authors": [
     "Sirovael"
@@ -85,14 +85,163 @@
             "key": "card",
             "type": "switch",
             "label": "@w_card",
-            "description": "@w_card_more",
             "default": true
+          },
+          {
+            "key": "background",
+            "type": "select",
+            "label": "@w_background",
+            "default": "player",
+            "options": [
+              {
+                "value": "player",
+                "label": "@w_background_player"
+              },
+              {
+                "value": "plain",
+                "label": "@w_background_plain"
+              },
+              {
+                "value": "aurora",
+                "label": "@w_background_aurora"
+              },
+              {
+                "value": "cover",
+                "label": "@w_background_cover"
+              },
+              {
+                "value": "glow",
+                "label": "@w_background_glow"
+              }
+            ],
+            "width": 112
+          },
+          {
+            "key": "textSize",
+            "type": "number",
+            "label": "@w_text",
+            "default": 100,
+            "min": 50,
+            "max": 200,
+            "step": 5,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "seek",
+            "type": "switch",
+            "label": "@w_seek",
+            "default": true
+          },
+          {
+            "key": "time",
+            "type": "select",
+            "label": "@w_time",
+            "default": "both",
+            "options": [
+              {
+                "value": "none",
+                "label": "@w_time_none"
+              },
+              {
+                "value": "both",
+                "label": "@w_time_both"
+              },
+              {
+                "value": "left",
+                "label": "@w_time_left"
+              }
+            ],
+            "width": 84
+          },
+          {
+            "key": "coverRight",
+            "type": "switch",
+            "label": "@w_right",
+            "default": false
           },
           {
             "key": "controls",
             "type": "switch",
             "label": "@w_controls",
             "default": true
+          },
+          {
+            "key": "buttonSet",
+            "type": "select",
+            "label": "@w_set",
+            "default": "few",
+            "options": [
+              {
+                "value": "few",
+                "label": "@w_set_few"
+              },
+              {
+                "value": "all",
+                "label": "@w_set_all"
+              },
+              {
+                "value": "fewHover",
+                "label": "@w_set_fewHover"
+              },
+              {
+                "value": "allHover",
+                "label": "@w_set_allHover"
+              }
+            ],
+            "width": 132
+          },
+          {
+            "key": "click",
+            "type": "select",
+            "label": "@w_click",
+            "default": "open",
+            "options": [
+              {
+                "value": "open",
+                "label": "@w_click_open"
+              },
+              {
+                "value": "toggle",
+                "label": "@w_click_toggle"
+              },
+              {
+                "value": "next",
+                "label": "@w_click_next"
+              },
+              {
+                "value": "none",
+                "label": "@w_click_none"
+              }
+            ],
+            "width": 92
+          },
+          {
+            "key": "wheel",
+            "type": "select",
+            "label": "@w_wheel",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "@w_wheel_none"
+              },
+              {
+                "value": "volume",
+                "label": "@w_wheel_volume"
+              },
+              {
+                "value": "songs",
+                "label": "@w_wheel_songs"
+              }
+            ],
+            "width": 98
+          },
+          {
+            "key": "hideIdle",
+            "type": "switch",
+            "label": "@w_hide",
+            "default": false
           }
         ]
       },
@@ -109,14 +258,142 @@
             "key": "card",
             "type": "switch",
             "label": "@w_card",
-            "description": "@w_card_more",
             "default": true
+          },
+          {
+            "key": "background",
+            "type": "select",
+            "label": "@w_background",
+            "default": "player",
+            "options": [
+              {
+                "value": "player",
+                "label": "@w_background_player"
+              },
+              {
+                "value": "plain",
+                "label": "@w_background_plain"
+              },
+              {
+                "value": "aurora",
+                "label": "@w_background_aurora"
+              },
+              {
+                "value": "cover",
+                "label": "@w_background_cover"
+              },
+              {
+                "value": "glow",
+                "label": "@w_background_glow"
+              }
+            ],
+            "width": 112
+          },
+          {
+            "key": "textSize",
+            "type": "number",
+            "label": "@w_text",
+            "default": 100,
+            "min": 50,
+            "max": 200,
+            "step": 5,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "words",
+            "type": "switch",
+            "label": "@w_words",
+            "default": true
+          },
+          {
+            "key": "seek",
+            "type": "switch",
+            "label": "@w_seek",
+            "default": false
           },
           {
             "key": "controls",
             "type": "switch",
             "label": "@w_controls",
             "default": true
+          },
+          {
+            "key": "buttonSet",
+            "type": "select",
+            "label": "@w_set",
+            "default": "few",
+            "options": [
+              {
+                "value": "few",
+                "label": "@w_set_few"
+              },
+              {
+                "value": "all",
+                "label": "@w_set_all"
+              },
+              {
+                "value": "fewHover",
+                "label": "@w_set_fewHover"
+              },
+              {
+                "value": "allHover",
+                "label": "@w_set_allHover"
+              }
+            ],
+            "width": 132
+          },
+          {
+            "key": "click",
+            "type": "select",
+            "label": "@w_click",
+            "default": "open",
+            "options": [
+              {
+                "value": "open",
+                "label": "@w_click_open"
+              },
+              {
+                "value": "toggle",
+                "label": "@w_click_toggle"
+              },
+              {
+                "value": "next",
+                "label": "@w_click_next"
+              },
+              {
+                "value": "none",
+                "label": "@w_click_none"
+              }
+            ],
+            "width": 92
+          },
+          {
+            "key": "wheel",
+            "type": "select",
+            "label": "@w_wheel",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "@w_wheel_none"
+              },
+              {
+                "value": "volume",
+                "label": "@w_wheel_volume"
+              },
+              {
+                "value": "songs",
+                "label": "@w_wheel_songs"
+              }
+            ],
+            "width": 98
+          },
+          {
+            "key": "hideIdle",
+            "type": "switch",
+            "label": "@w_hide",
+            "default": false
           }
         ]
       },
@@ -133,14 +410,136 @@
             "key": "card",
             "type": "switch",
             "label": "@w_card",
-            "description": "@w_card_more",
             "default": false
+          },
+          {
+            "key": "background",
+            "type": "select",
+            "label": "@w_background",
+            "default": "player",
+            "options": [
+              {
+                "value": "player",
+                "label": "@w_background_player"
+              },
+              {
+                "value": "plain",
+                "label": "@w_background_plain"
+              },
+              {
+                "value": "aurora",
+                "label": "@w_background_aurora"
+              },
+              {
+                "value": "cover",
+                "label": "@w_background_cover"
+              },
+              {
+                "value": "glow",
+                "label": "@w_background_glow"
+              }
+            ],
+            "width": 112
+          },
+          {
+            "key": "words",
+            "type": "switch",
+            "label": "@w_words",
+            "default": false
+          },
+          {
+            "key": "textSize",
+            "type": "number",
+            "label": "@w_text",
+            "default": 100,
+            "min": 50,
+            "max": 200,
+            "step": 5,
+            "suffix": "%",
+            "width": 100
           },
           {
             "key": "controls",
             "type": "switch",
             "label": "@w_controls",
             "default": true
+          },
+          {
+            "key": "buttonSet",
+            "type": "select",
+            "label": "@w_set",
+            "default": "fewHover",
+            "options": [
+              {
+                "value": "few",
+                "label": "@w_set_few"
+              },
+              {
+                "value": "all",
+                "label": "@w_set_all"
+              },
+              {
+                "value": "fewHover",
+                "label": "@w_set_fewHover"
+              },
+              {
+                "value": "allHover",
+                "label": "@w_set_allHover"
+              }
+            ],
+            "width": 132
+          },
+          {
+            "key": "click",
+            "type": "select",
+            "label": "@w_click",
+            "default": "open",
+            "options": [
+              {
+                "value": "open",
+                "label": "@w_click_open"
+              },
+              {
+                "value": "toggle",
+                "label": "@w_click_toggle"
+              },
+              {
+                "value": "next",
+                "label": "@w_click_next"
+              },
+              {
+                "value": "none",
+                "label": "@w_click_none"
+              }
+            ],
+            "width": 92
+          },
+          {
+            "key": "wheel",
+            "type": "select",
+            "label": "@w_wheel",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "@w_wheel_none"
+              },
+              {
+                "value": "volume",
+                "label": "@w_wheel_volume"
+              },
+              {
+                "value": "songs",
+                "label": "@w_wheel_songs"
+              }
+            ],
+            "width": 98
+          },
+          {
+            "key": "hideIdle",
+            "type": "switch",
+            "label": "@w_hide",
+            "default": false
           }
         ]
       },
@@ -157,7 +556,79 @@
             "key": "card",
             "type": "switch",
             "label": "@w_card",
-            "description": "@w_card_more",
+            "default": true
+          },
+          {
+            "key": "background",
+            "type": "select",
+            "label": "@w_background",
+            "default": "player",
+            "options": [
+              {
+                "value": "player",
+                "label": "@w_background_player"
+              },
+              {
+                "value": "plain",
+                "label": "@w_background_plain"
+              },
+              {
+                "value": "aurora",
+                "label": "@w_background_aurora"
+              },
+              {
+                "value": "cover",
+                "label": "@w_background_cover"
+              },
+              {
+                "value": "glow",
+                "label": "@w_background_glow"
+              }
+            ],
+            "width": 112
+          },
+          {
+            "key": "textSize",
+            "type": "number",
+            "label": "@w_text",
+            "default": 100,
+            "min": 50,
+            "max": 200,
+            "step": 5,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "seek",
+            "type": "switch",
+            "label": "@w_seek",
+            "default": true
+          },
+          {
+            "key": "time",
+            "type": "select",
+            "label": "@w_time",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "@w_time_none"
+              },
+              {
+                "value": "both",
+                "label": "@w_time_both"
+              },
+              {
+                "value": "left",
+                "label": "@w_time_left"
+              }
+            ],
+            "width": 84
+          },
+          {
+            "key": "sound",
+            "type": "switch",
+            "label": "@w_line",
             "default": true
           },
           {
@@ -165,12 +636,89 @@
             "type": "switch",
             "label": "@w_controls",
             "default": true
+          },
+          {
+            "key": "buttonSet",
+            "type": "select",
+            "label": "@w_set",
+            "default": "few",
+            "options": [
+              {
+                "value": "few",
+                "label": "@w_set_few"
+              },
+              {
+                "value": "all",
+                "label": "@w_set_all"
+              },
+              {
+                "value": "fewHover",
+                "label": "@w_set_fewHover"
+              },
+              {
+                "value": "allHover",
+                "label": "@w_set_allHover"
+              }
+            ],
+            "width": 132
+          },
+          {
+            "key": "click",
+            "type": "select",
+            "label": "@w_click",
+            "default": "open",
+            "options": [
+              {
+                "value": "open",
+                "label": "@w_click_open"
+              },
+              {
+                "value": "toggle",
+                "label": "@w_click_toggle"
+              },
+              {
+                "value": "next",
+                "label": "@w_click_next"
+              },
+              {
+                "value": "none",
+                "label": "@w_click_none"
+              }
+            ],
+            "width": 92
+          },
+          {
+            "key": "wheel",
+            "type": "select",
+            "label": "@w_wheel",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "@w_wheel_none"
+              },
+              {
+                "value": "volume",
+                "label": "@w_wheel_volume"
+              },
+              {
+                "value": "songs",
+                "label": "@w_wheel_songs"
+              }
+            ],
+            "width": 98
+          },
+          {
+            "key": "hideIdle",
+            "type": "switch",
+            "label": "@w_hide",
+            "default": false
           }
         ]
       },
       {
         "id": "sound",
-        "name": "@w_sound",
+        "name": "@w_sound_name",
         "icon": "󱑽",
         "category": "media",
         "file": "WidgetSound.qml",
@@ -181,13 +729,137 @@
             "key": "card",
             "type": "switch",
             "label": "@w_card",
-            "description": "@w_card_more",
             "default": false
+          },
+          {
+            "key": "background",
+            "type": "select",
+            "label": "@w_background",
+            "default": "player",
+            "options": [
+              {
+                "value": "player",
+                "label": "@w_background_player"
+              },
+              {
+                "value": "plain",
+                "label": "@w_background_plain"
+              },
+              {
+                "value": "aurora",
+                "label": "@w_background_aurora"
+              },
+              {
+                "value": "cover",
+                "label": "@w_background_cover"
+              },
+              {
+                "value": "glow",
+                "label": "@w_background_glow"
+              }
+            ],
+            "width": 112
           },
           {
             "key": "wave",
             "type": "switch",
             "label": "@w_wave",
+            "default": false
+          },
+          {
+            "key": "bars",
+            "type": "number",
+            "label": "@w_bars",
+            "default": 0,
+            "min": 0,
+            "max": 96,
+            "step": 4,
+            "width": 100
+          },
+          {
+            "key": "loud",
+            "type": "number",
+            "label": "@w_loud",
+            "default": 100,
+            "min": 40,
+            "max": 140,
+            "step": 10,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "flip",
+            "type": "switch",
+            "label": "@w_flip",
+            "default": false
+          },
+          {
+            "key": "words",
+            "type": "switch",
+            "label": "@w_words",
+            "default": true
+          },
+          {
+            "key": "textSize",
+            "type": "number",
+            "label": "@w_text",
+            "default": 100,
+            "min": 50,
+            "max": 200,
+            "step": 5,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "click",
+            "type": "select",
+            "label": "@w_click",
+            "default": "open",
+            "options": [
+              {
+                "value": "open",
+                "label": "@w_click_open"
+              },
+              {
+                "value": "toggle",
+                "label": "@w_click_toggle"
+              },
+              {
+                "value": "next",
+                "label": "@w_click_next"
+              },
+              {
+                "value": "none",
+                "label": "@w_click_none"
+              }
+            ],
+            "width": 92
+          },
+          {
+            "key": "wheel",
+            "type": "select",
+            "label": "@w_wheel",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "@w_wheel_none"
+              },
+              {
+                "value": "volume",
+                "label": "@w_wheel_volume"
+              },
+              {
+                "value": "songs",
+                "label": "@w_wheel_songs"
+              }
+            ],
+            "width": 98
+          },
+          {
+            "key": "hideIdle",
+            "type": "switch",
+            "label": "@w_hide",
             "default": false
           }
         ]
@@ -205,8 +877,1350 @@
             "key": "card",
             "type": "switch",
             "label": "@w_card",
-            "description": "@w_card_more",
             "default": true
+          },
+          {
+            "key": "background",
+            "type": "select",
+            "label": "@w_background",
+            "default": "player",
+            "options": [
+              {
+                "value": "player",
+                "label": "@w_background_player"
+              },
+              {
+                "value": "plain",
+                "label": "@w_background_plain"
+              },
+              {
+                "value": "aurora",
+                "label": "@w_background_aurora"
+              },
+              {
+                "value": "cover",
+                "label": "@w_background_cover"
+              },
+              {
+                "value": "glow",
+                "label": "@w_background_glow"
+              }
+            ],
+            "width": 112
+          },
+          {
+            "key": "textSize",
+            "type": "number",
+            "label": "@w_text",
+            "default": 100,
+            "min": 50,
+            "max": 200,
+            "step": 5,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "align",
+            "type": "select",
+            "label": "@w_align",
+            "default": "middle",
+            "options": [
+              {
+                "value": "left",
+                "label": "@w_align_left"
+              },
+              {
+                "value": "middle",
+                "label": "@w_align_middle"
+              },
+              {
+                "value": "right",
+                "label": "@w_align_right"
+              }
+            ],
+            "width": 98
+          },
+          {
+            "key": "hideIdle",
+            "type": "switch",
+            "label": "@w_hide",
+            "default": false
+          }
+        ]
+      },
+      {
+        "id": "line",
+        "name": "@w_name_line",
+        "icon": "󰝗",
+        "category": "media",
+        "file": "WidgetLine.qml",
+        "defaultWidth": 640,
+        "defaultHeight": 130,
+        "settings": [
+          {
+            "key": "textSize",
+            "type": "number",
+            "label": "@w_text",
+            "default": 100,
+            "min": 50,
+            "max": 200,
+            "step": 5,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "align",
+            "type": "select",
+            "label": "@w_align",
+            "default": "middle",
+            "options": [
+              {
+                "value": "left",
+                "label": "@w_align_left"
+              },
+              {
+                "value": "middle",
+                "label": "@w_align_middle"
+              },
+              {
+                "value": "right",
+                "label": "@w_align_right"
+              }
+            ],
+            "width": 98
+          },
+          {
+            "key": "next",
+            "type": "switch",
+            "label": "@w_next_line",
+            "default": true
+          },
+          {
+            "key": "words",
+            "type": "switch",
+            "label": "@w_instead",
+            "default": true
+          },
+          {
+            "key": "shade",
+            "type": "switch",
+            "label": "@w_shade",
+            "default": true
+          },
+          {
+            "key": "card",
+            "type": "switch",
+            "label": "@w_card",
+            "default": false
+          },
+          {
+            "key": "background",
+            "type": "select",
+            "label": "@w_background",
+            "default": "player",
+            "options": [
+              {
+                "value": "player",
+                "label": "@w_background_player"
+              },
+              {
+                "value": "plain",
+                "label": "@w_background_plain"
+              },
+              {
+                "value": "aurora",
+                "label": "@w_background_aurora"
+              },
+              {
+                "value": "cover",
+                "label": "@w_background_cover"
+              },
+              {
+                "value": "glow",
+                "label": "@w_background_glow"
+              }
+            ],
+            "width": 112
+          },
+          {
+            "key": "click",
+            "type": "select",
+            "label": "@w_click",
+            "default": "open",
+            "options": [
+              {
+                "value": "open",
+                "label": "@w_click_open"
+              },
+              {
+                "value": "toggle",
+                "label": "@w_click_toggle"
+              },
+              {
+                "value": "next",
+                "label": "@w_click_next"
+              },
+              {
+                "value": "none",
+                "label": "@w_click_none"
+              }
+            ],
+            "width": 92
+          },
+          {
+            "key": "wheel",
+            "type": "select",
+            "label": "@w_wheel",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "@w_wheel_none"
+              },
+              {
+                "value": "volume",
+                "label": "@w_wheel_volume"
+              },
+              {
+                "value": "songs",
+                "label": "@w_wheel_songs"
+              }
+            ],
+            "width": 98
+          },
+          {
+            "key": "hideIdle",
+            "type": "switch",
+            "label": "@w_hide",
+            "default": false
+          }
+        ]
+      },
+      {
+        "id": "next",
+        "name": "@w_name_next",
+        "icon": "󰐑",
+        "category": "media",
+        "file": "WidgetNext.qml",
+        "defaultWidth": 300,
+        "defaultHeight": 300,
+        "settings": [
+          {
+            "key": "card",
+            "type": "switch",
+            "label": "@w_card",
+            "default": true
+          },
+          {
+            "key": "background",
+            "type": "select",
+            "label": "@w_background",
+            "default": "player",
+            "options": [
+              {
+                "value": "player",
+                "label": "@w_background_player"
+              },
+              {
+                "value": "plain",
+                "label": "@w_background_plain"
+              },
+              {
+                "value": "aurora",
+                "label": "@w_background_aurora"
+              },
+              {
+                "value": "cover",
+                "label": "@w_background_cover"
+              },
+              {
+                "value": "glow",
+                "label": "@w_background_glow"
+              }
+            ],
+            "width": 112
+          },
+          {
+            "key": "heading",
+            "type": "switch",
+            "label": "@w_heading",
+            "default": true
+          },
+          {
+            "key": "now",
+            "type": "switch",
+            "label": "@w_now",
+            "default": true
+          },
+          {
+            "key": "art",
+            "type": "switch",
+            "label": "@w_art",
+            "default": true
+          },
+          {
+            "key": "names",
+            "type": "switch",
+            "label": "@w_artists",
+            "default": true
+          },
+          {
+            "key": "rows",
+            "type": "number",
+            "label": "@w_rows",
+            "default": 100,
+            "min": 60,
+            "max": 200,
+            "step": 10,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "textSize",
+            "type": "number",
+            "label": "@w_text",
+            "default": 100,
+            "min": 50,
+            "max": 200,
+            "step": 5,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "hideIdle",
+            "type": "switch",
+            "label": "@w_hide",
+            "default": false
+          }
+        ]
+      },
+      {
+        "id": "playlists",
+        "name": "@w_playlists",
+        "icon": "󰲸",
+        "category": "media",
+        "file": "WidgetPlaylists.qml",
+        "defaultWidth": 320,
+        "defaultHeight": 240,
+        "settings": [
+          {
+            "key": "card",
+            "type": "switch",
+            "label": "@w_card",
+            "default": true
+          },
+          {
+            "key": "background",
+            "type": "select",
+            "label": "@w_background",
+            "default": "player",
+            "options": [
+              {
+                "value": "player",
+                "label": "@w_background_player"
+              },
+              {
+                "value": "plain",
+                "label": "@w_background_plain"
+              },
+              {
+                "value": "aurora",
+                "label": "@w_background_aurora"
+              },
+              {
+                "value": "cover",
+                "label": "@w_background_cover"
+              },
+              {
+                "value": "glow",
+                "label": "@w_background_glow"
+              }
+            ],
+            "width": 112
+          },
+          {
+            "key": "shape",
+            "type": "select",
+            "label": "@w_shape",
+            "default": "covers",
+            "options": [
+              {
+                "value": "covers",
+                "label": "@w_shape_covers"
+              },
+              {
+                "value": "list",
+                "label": "@w_shape_list"
+              }
+            ],
+            "width": 98
+          },
+          {
+            "key": "heading",
+            "type": "switch",
+            "label": "@w_heading",
+            "default": false
+          },
+          {
+            "key": "names",
+            "type": "switch",
+            "label": "@w_names",
+            "default": true
+          },
+          {
+            "key": "tiles",
+            "type": "number",
+            "label": "@w_tiles",
+            "default": 100,
+            "min": 50,
+            "max": 250,
+            "step": 10,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "textSize",
+            "type": "number",
+            "label": "@w_text",
+            "default": 100,
+            "min": 50,
+            "max": 200,
+            "step": 5,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "mixed",
+            "type": "switch",
+            "label": "@w_mixed",
+            "default": false
+          },
+          {
+            "key": "hideIdle",
+            "type": "switch",
+            "label": "@w_hide",
+            "default": false
+          }
+        ]
+      },
+      {
+        "id": "shelf",
+        "name": "@w_shelf",
+        "icon": "󱉟",
+        "category": "media",
+        "file": "WidgetShelf.qml",
+        "defaultWidth": 440,
+        "defaultHeight": 170,
+        "settings": [
+          {
+            "key": "card",
+            "type": "switch",
+            "label": "@w_card",
+            "default": true
+          },
+          {
+            "key": "background",
+            "type": "select",
+            "label": "@w_background",
+            "default": "player",
+            "options": [
+              {
+                "value": "player",
+                "label": "@w_background_player"
+              },
+              {
+                "value": "plain",
+                "label": "@w_background_plain"
+              },
+              {
+                "value": "aurora",
+                "label": "@w_background_aurora"
+              },
+              {
+                "value": "cover",
+                "label": "@w_background_cover"
+              },
+              {
+                "value": "glow",
+                "label": "@w_background_glow"
+              }
+            ],
+            "width": 112
+          },
+          {
+            "key": "from",
+            "type": "select",
+            "label": "@w_from",
+            "default": "recent",
+            "options": [
+              {
+                "value": "recent",
+                "label": "@w_from_recent"
+              },
+              {
+                "value": "most",
+                "label": "@w_from_most"
+              },
+              {
+                "value": "loved",
+                "label": "@w_from_loved"
+              },
+              {
+                "value": "new",
+                "label": "@w_from_new"
+              }
+            ],
+            "width": 140
+          },
+          {
+            "key": "shape",
+            "type": "select",
+            "label": "@w_shape",
+            "default": "covers",
+            "options": [
+              {
+                "value": "covers",
+                "label": "@w_shape_covers"
+              },
+              {
+                "value": "list",
+                "label": "@w_shape_list"
+              }
+            ],
+            "width": 98
+          },
+          {
+            "key": "heading",
+            "type": "switch",
+            "label": "@w_heading",
+            "default": true
+          },
+          {
+            "key": "names",
+            "type": "switch",
+            "label": "@w_names",
+            "default": true
+          },
+          {
+            "key": "tiles",
+            "type": "number",
+            "label": "@w_tiles",
+            "default": 100,
+            "min": 50,
+            "max": 250,
+            "step": 10,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "textSize",
+            "type": "number",
+            "label": "@w_text",
+            "default": 100,
+            "min": 50,
+            "max": 200,
+            "step": 5,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "hideIdle",
+            "type": "switch",
+            "label": "@w_hide",
+            "default": false
+          }
+        ]
+      },
+      {
+        "id": "clock",
+        "name": "@w_clock",
+        "icon": "󰅐",
+        "category": "media",
+        "file": "WidgetClock.qml",
+        "defaultWidth": 260,
+        "defaultHeight": 260,
+        "settings": [
+          {
+            "key": "hours",
+            "type": "select",
+            "label": "@w_hours",
+            "default": "24",
+            "options": [
+              {
+                "value": "24",
+                "label": "@w_hours_24"
+              },
+              {
+                "value": "24s",
+                "label": "@w_hours_24s"
+              },
+              {
+                "value": "12",
+                "label": "@w_hours_12"
+              },
+              {
+                "value": "12s",
+                "label": "@w_hours_12s"
+              }
+            ],
+            "width": 128
+          },
+          {
+            "key": "date",
+            "type": "switch",
+            "label": "@w_date",
+            "default": true
+          },
+          {
+            "key": "words",
+            "type": "switch",
+            "label": "@w_words",
+            "default": true
+          },
+          {
+            "key": "picture",
+            "type": "switch",
+            "label": "@w_behind",
+            "default": true
+          },
+          {
+            "key": "around",
+            "type": "select",
+            "label": "@w_around",
+            "default": "song",
+            "options": [
+              {
+                "value": "song",
+                "label": "@w_around_song"
+              },
+              {
+                "value": "sound",
+                "label": "@w_around_sound"
+              },
+              {
+                "value": "none",
+                "label": "@w_around_none"
+              }
+            ],
+            "width": 108
+          },
+          {
+            "key": "textSize",
+            "type": "number",
+            "label": "@w_text",
+            "default": 100,
+            "min": 50,
+            "max": 200,
+            "step": 5,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "card",
+            "type": "switch",
+            "label": "@w_card",
+            "default": false
+          },
+          {
+            "key": "background",
+            "type": "select",
+            "label": "@w_background",
+            "default": "player",
+            "options": [
+              {
+                "value": "player",
+                "label": "@w_background_player"
+              },
+              {
+                "value": "plain",
+                "label": "@w_background_plain"
+              },
+              {
+                "value": "aurora",
+                "label": "@w_background_aurora"
+              },
+              {
+                "value": "cover",
+                "label": "@w_background_cover"
+              },
+              {
+                "value": "glow",
+                "label": "@w_background_glow"
+              }
+            ],
+            "width": 112
+          },
+          {
+            "key": "click",
+            "type": "select",
+            "label": "@w_click",
+            "default": "open",
+            "options": [
+              {
+                "value": "open",
+                "label": "@w_click_open"
+              },
+              {
+                "value": "toggle",
+                "label": "@w_click_toggle"
+              },
+              {
+                "value": "next",
+                "label": "@w_click_next"
+              },
+              {
+                "value": "none",
+                "label": "@w_click_none"
+              }
+            ],
+            "width": 92
+          },
+          {
+            "key": "wheel",
+            "type": "select",
+            "label": "@w_wheel",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "@w_wheel_none"
+              },
+              {
+                "value": "volume",
+                "label": "@w_wheel_volume"
+              },
+              {
+                "value": "songs",
+                "label": "@w_wheel_songs"
+              }
+            ],
+            "width": 98
+          },
+          {
+            "key": "hideIdle",
+            "type": "switch",
+            "label": "@w_hide",
+            "default": false
+          }
+        ]
+      },
+      {
+        "id": "ring",
+        "name": "@w_ring",
+        "icon": "󰦖",
+        "category": "media",
+        "file": "WidgetRing.qml",
+        "defaultWidth": 220,
+        "defaultHeight": 260,
+        "settings": [
+          {
+            "key": "words",
+            "type": "switch",
+            "label": "@w_words",
+            "default": true
+          },
+          {
+            "key": "time",
+            "type": "select",
+            "label": "@w_time",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "@w_time_none"
+              },
+              {
+                "value": "both",
+                "label": "@w_time_both"
+              },
+              {
+                "value": "left",
+                "label": "@w_time_left"
+              }
+            ],
+            "width": 84
+          },
+          {
+            "key": "textSize",
+            "type": "number",
+            "label": "@w_text",
+            "default": 100,
+            "min": 50,
+            "max": 200,
+            "step": 5,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "button",
+            "type": "switch",
+            "label": "@w_button",
+            "default": true
+          },
+          {
+            "key": "thick",
+            "type": "number",
+            "label": "@w_thick",
+            "default": 100,
+            "min": 50,
+            "max": 300,
+            "step": 25,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "sound",
+            "type": "switch",
+            "label": "@w_line",
+            "default": false
+          },
+          {
+            "key": "card",
+            "type": "switch",
+            "label": "@w_card",
+            "default": false
+          },
+          {
+            "key": "background",
+            "type": "select",
+            "label": "@w_background",
+            "default": "player",
+            "options": [
+              {
+                "value": "player",
+                "label": "@w_background_player"
+              },
+              {
+                "value": "plain",
+                "label": "@w_background_plain"
+              },
+              {
+                "value": "aurora",
+                "label": "@w_background_aurora"
+              },
+              {
+                "value": "cover",
+                "label": "@w_background_cover"
+              },
+              {
+                "value": "glow",
+                "label": "@w_background_glow"
+              }
+            ],
+            "width": 112
+          },
+          {
+            "key": "click",
+            "type": "select",
+            "label": "@w_click",
+            "default": "open",
+            "options": [
+              {
+                "value": "open",
+                "label": "@w_click_open"
+              },
+              {
+                "value": "toggle",
+                "label": "@w_click_toggle"
+              },
+              {
+                "value": "next",
+                "label": "@w_click_next"
+              },
+              {
+                "value": "none",
+                "label": "@w_click_none"
+              }
+            ],
+            "width": 92
+          },
+          {
+            "key": "wheel",
+            "type": "select",
+            "label": "@w_wheel",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "@w_wheel_none"
+              },
+              {
+                "value": "volume",
+                "label": "@w_wheel_volume"
+              },
+              {
+                "value": "songs",
+                "label": "@w_wheel_songs"
+              }
+            ],
+            "width": 98
+          },
+          {
+            "key": "hideIdle",
+            "type": "switch",
+            "label": "@w_hide",
+            "default": false
+          }
+        ]
+      },
+      {
+        "id": "buttons",
+        "name": "@w_buttons",
+        "icon": "󰑔",
+        "category": "media",
+        "file": "WidgetButtons.qml",
+        "defaultWidth": 380,
+        "defaultHeight": 64,
+        "settings": [
+          {
+            "key": "buttonSet",
+            "type": "select",
+            "label": "@w_set",
+            "default": "all",
+            "options": [
+              {
+                "value": "few",
+                "label": "@w_set_few"
+              },
+              {
+                "value": "all",
+                "label": "@w_set_all"
+              }
+            ],
+            "width": 96
+          },
+          {
+            "key": "upright",
+            "type": "switch",
+            "label": "@w_upright",
+            "default": false
+          },
+          {
+            "key": "volume",
+            "type": "switch",
+            "label": "@w_volume",
+            "default": true
+          },
+          {
+            "key": "card",
+            "type": "switch",
+            "label": "@w_card",
+            "default": true
+          },
+          {
+            "key": "background",
+            "type": "select",
+            "label": "@w_background",
+            "default": "player",
+            "options": [
+              {
+                "value": "player",
+                "label": "@w_background_player"
+              },
+              {
+                "value": "plain",
+                "label": "@w_background_plain"
+              },
+              {
+                "value": "aurora",
+                "label": "@w_background_aurora"
+              },
+              {
+                "value": "cover",
+                "label": "@w_background_cover"
+              },
+              {
+                "value": "glow",
+                "label": "@w_background_glow"
+              }
+            ],
+            "width": 112
+          },
+          {
+            "key": "wheel",
+            "type": "select",
+            "label": "@w_wheel",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "@w_wheel_none"
+              },
+              {
+                "value": "volume",
+                "label": "@w_wheel_volume"
+              },
+              {
+                "value": "songs",
+                "label": "@w_wheel_songs"
+              }
+            ],
+            "width": 98
+          },
+          {
+            "key": "hideIdle",
+            "type": "switch",
+            "label": "@w_hide",
+            "default": false
+          }
+        ]
+      },
+      {
+        "id": "tape",
+        "name": "@w_tape",
+        "icon": "󰧔",
+        "category": "media",
+        "file": "WidgetTape.qml",
+        "defaultWidth": 320,
+        "defaultHeight": 204,
+        "settings": [
+          {
+            "key": "tone",
+            "type": "select",
+            "label": "@w_tone",
+            "default": "accent",
+            "options": [
+              {
+                "value": "accent",
+                "label": "@w_tone_accent"
+              },
+              {
+                "value": "cover",
+                "label": "@w_tone_cover"
+              },
+              {
+                "value": "dark",
+                "label": "@w_tone_dark"
+              },
+              {
+                "value": "light",
+                "label": "@w_tone_light"
+              }
+            ],
+            "width": 98
+          },
+          {
+            "key": "picture",
+            "type": "switch",
+            "label": "@w_behind",
+            "default": true
+          },
+          {
+            "key": "words",
+            "type": "switch",
+            "label": "@w_words",
+            "default": true
+          },
+          {
+            "key": "textSize",
+            "type": "number",
+            "label": "@w_text",
+            "default": 100,
+            "min": 50,
+            "max": 200,
+            "step": 5,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "controls",
+            "type": "switch",
+            "label": "@w_controls",
+            "default": false
+          },
+          {
+            "key": "buttonSet",
+            "type": "select",
+            "label": "@w_set",
+            "default": "fewHover",
+            "options": [
+              {
+                "value": "few",
+                "label": "@w_set_few"
+              },
+              {
+                "value": "all",
+                "label": "@w_set_all"
+              },
+              {
+                "value": "fewHover",
+                "label": "@w_set_fewHover"
+              },
+              {
+                "value": "allHover",
+                "label": "@w_set_allHover"
+              }
+            ],
+            "width": 132
+          },
+          {
+            "key": "click",
+            "type": "select",
+            "label": "@w_click",
+            "default": "open",
+            "options": [
+              {
+                "value": "open",
+                "label": "@w_click_open"
+              },
+              {
+                "value": "toggle",
+                "label": "@w_click_toggle"
+              },
+              {
+                "value": "next",
+                "label": "@w_click_next"
+              },
+              {
+                "value": "none",
+                "label": "@w_click_none"
+              }
+            ],
+            "width": 92
+          },
+          {
+            "key": "wheel",
+            "type": "select",
+            "label": "@w_wheel",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "@w_wheel_none"
+              },
+              {
+                "value": "volume",
+                "label": "@w_wheel_volume"
+              },
+              {
+                "value": "songs",
+                "label": "@w_wheel_songs"
+              }
+            ],
+            "width": 98
+          },
+          {
+            "key": "hideIdle",
+            "type": "switch",
+            "label": "@w_hide",
+            "default": false
+          }
+        ]
+      },
+      {
+        "id": "photo",
+        "name": "@w_photo",
+        "icon": "󰐞",
+        "category": "media",
+        "file": "WidgetPhoto.qml",
+        "defaultWidth": 220,
+        "defaultHeight": 266,
+        "settings": [
+          {
+            "key": "paper",
+            "type": "select",
+            "label": "@w_paper",
+            "default": "white",
+            "options": [
+              {
+                "value": "white",
+                "label": "@w_paper_white"
+              },
+              {
+                "value": "dark",
+                "label": "@w_paper_dark"
+              },
+              {
+                "value": "theme",
+                "label": "@w_paper_theme"
+              },
+              {
+                "value": "cover",
+                "label": "@w_paper_cover"
+              }
+            ],
+            "width": 98
+          },
+          {
+            "key": "words",
+            "type": "switch",
+            "label": "@w_words",
+            "default": true
+          },
+          {
+            "key": "textSize",
+            "type": "number",
+            "label": "@w_text",
+            "default": 100,
+            "min": 50,
+            "max": 200,
+            "step": 5,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "controls",
+            "type": "switch",
+            "label": "@w_controls",
+            "default": false
+          },
+          {
+            "key": "buttonSet",
+            "type": "select",
+            "label": "@w_set",
+            "default": "fewHover",
+            "options": [
+              {
+                "value": "few",
+                "label": "@w_set_few"
+              },
+              {
+                "value": "all",
+                "label": "@w_set_all"
+              },
+              {
+                "value": "fewHover",
+                "label": "@w_set_fewHover"
+              },
+              {
+                "value": "allHover",
+                "label": "@w_set_allHover"
+              }
+            ],
+            "width": 132
+          },
+          {
+            "key": "click",
+            "type": "select",
+            "label": "@w_click",
+            "default": "open",
+            "options": [
+              {
+                "value": "open",
+                "label": "@w_click_open"
+              },
+              {
+                "value": "toggle",
+                "label": "@w_click_toggle"
+              },
+              {
+                "value": "next",
+                "label": "@w_click_next"
+              },
+              {
+                "value": "none",
+                "label": "@w_click_none"
+              }
+            ],
+            "width": 92
+          },
+          {
+            "key": "wheel",
+            "type": "select",
+            "label": "@w_wheel",
+            "default": "none",
+            "options": [
+              {
+                "value": "none",
+                "label": "@w_wheel_none"
+              },
+              {
+                "value": "volume",
+                "label": "@w_wheel_volume"
+              },
+              {
+                "value": "songs",
+                "label": "@w_wheel_songs"
+              }
+            ],
+            "width": 98
+          },
+          {
+            "key": "hideIdle",
+            "type": "switch",
+            "label": "@w_hide",
+            "default": false
+          }
+        ]
+      },
+      {
+        "id": "stats",
+        "name": "@w_stats",
+        "icon": "󰄨",
+        "category": "media",
+        "file": "WidgetStats.qml",
+        "defaultWidth": 360,
+        "defaultHeight": 170,
+        "settings": [
+          {
+            "key": "card",
+            "type": "switch",
+            "label": "@w_card",
+            "default": true
+          },
+          {
+            "key": "background",
+            "type": "select",
+            "label": "@w_background",
+            "default": "player",
+            "options": [
+              {
+                "value": "player",
+                "label": "@w_background_player"
+              },
+              {
+                "value": "plain",
+                "label": "@w_background_plain"
+              },
+              {
+                "value": "aurora",
+                "label": "@w_background_aurora"
+              },
+              {
+                "value": "cover",
+                "label": "@w_background_cover"
+              },
+              {
+                "value": "glow",
+                "label": "@w_background_glow"
+              }
+            ],
+            "width": 112
+          },
+          {
+            "key": "numbers",
+            "type": "switch",
+            "label": "@w_numbers",
+            "default": true
+          },
+          {
+            "key": "favourite",
+            "type": "switch",
+            "label": "@w_favourite",
+            "default": true
+          },
+          {
+            "key": "artists",
+            "type": "switch",
+            "label": "@w_singer",
+            "default": true
+          },
+          {
+            "key": "textSize",
+            "type": "number",
+            "label": "@w_text",
+            "default": 100,
+            "min": 50,
+            "max": 200,
+            "step": 5,
+            "suffix": "%",
+            "width": 100
+          },
+          {
+            "key": "hideIdle",
+            "type": "switch",
+            "label": "@w_hide",
+            "default": false
           }
         ]
       }

@@ -12,6 +12,9 @@ WidgetBase {
     maxHeight: 360
     minAspect: 1.8
     maxAspect: 4
+    property bool seek: true
+    property string time: "both"        // or "left", "none"
+    property bool coverRight: false
 
     face: Item {
         Splats {
@@ -26,8 +29,9 @@ WidgetBase {
         RowLayout {
             anchors.fill: parent
             anchors.margins: root.u(16)
-            anchors.leftMargin: root.u(12)
+            anchors.leftMargin: root.u(root.coverRight ? 16 : 12)
             spacing: root.u(12)
+            layoutDirection: root.coverRight ? Qt.RightToLeft : Qt.LeftToRight
 
             BigCover {
                 Layout.preferredWidth: root.u(138)
@@ -38,7 +42,7 @@ WidgetBase {
                 plugin: root.plugin
                 live: root.live
                 intro: root.intro
-                TapHandler { enabled: root.usable; onTapped: root.openPlayer() }
+                TapHandler { enabled: root.usable; onTapped: root.act() }
             }
             ColumnLayout {
                 Layout.fillWidth: true
@@ -47,10 +51,11 @@ WidgetBase {
 
                 WidgetText {
                     Layout.fillWidth: true
-                    Layout.rightMargin: root.u(34)
+                    Layout.rightMargin: root.u(root.coverRight ? 0 : 34)
                     widget: root
                 }
                 SeekBar {
+                    visible: root.seek
                     Layout.fillWidth: true
                     Layout.preferredHeight: root.u(24)
                     enabled: root.usable
@@ -59,13 +64,17 @@ WidgetBase {
                 }
                 RowLayout {
                     Layout.topMargin: root.u(4)
-                    WidgetControls { visible: root.controls; widget: root }
+                    WidgetControls {
+                        widget: root
+                        room: root.width - root.u(16 + 12 + 138 + 12) - (clock.visible ? clock.implicitWidth + root.u(8) : 0)
+                    }
                     Item { Layout.fillWidth: true }
                     PluginText {
-                        visible: root.song !== null
-                        text: root.main.clock(root.main.position) + " / " + root.main.clock(root.main.length)
+                        id: clock
+                        visible: text !== ""
+                        text: root.clock(root.time)
                         color: root.look.sub
-                        font.pixelSize: Math.max(8, root.u(11))
+                        font.pixelSize: Math.max(8, root.u(11) * root.textSize / 100)
                     }
                 }
             }

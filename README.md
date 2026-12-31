@@ -40,7 +40,8 @@ Only download what you are allowed to.
 - **Loved songs, play counts and last played**, used for the shelves on the home page and for sorting.
 - **Sleep timer** that fades the music out, **playing speed, bass, treble** and one loudness for all songs.
 - **Bar button** with the cover, a ring that shows how far the song is, sound bars and buttons. You choose what every click and the wheel do.
-- **Six desktop widgets**: card, record player, cover, strip, sound bars and lyrics.
+- **Sixteen desktop widgets**: player card, record player, cover, strip, sound bars, lyrics, one big lyric line, up next, playlists, a shelf with your recent, most played, loved or new songs, a clock with the cover in it, a progress ring, buttons, a cassette, a photo and your numbers.
+- **Options for each widget**, in the row below it while you edit the desktop: card and what moves in it, text size, which buttons and whether they wait for the pointer, what a click and the mouse wheel do, hiding while nothing plays, and more that fits the widget.
 - **Launcher**: type `music` and part of a name to play a song or a playlist.
 - **System panel**: a small player, when you turn it on.
 

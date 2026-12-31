@@ -11,8 +11,7 @@ Item {
     readonly property var main: plugin.main
     readonly property var look: main.look
     readonly property bool own: playlist !== null && !!playlist.cover
-    // Without a picture of its own it shows the first song that has one
-    readonly property var wanted: !playlist ? null : own ? main.coverOf(playlist) : main.coverOf(main.songsOf(playlist).find(song => song.cover))
+    readonly property var wanted: playlist ? main.faceOf(playlist) : null
     property string picture: ""     // stays while the page slides away
     onWantedChanged: if (wanted !== null) picture = wanted
     signal choose()

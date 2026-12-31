@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import qs.sdk
 
 // One thin line for the edge of the screen
 WidgetBase {
@@ -13,9 +14,13 @@ WidgetBase {
     maxHeight: 140
     minAspect: 3.4
     maxAspect: 20
+    property bool seek: true
+    property bool sound: true
+    property string time: "none"        // or "both", "left"
 
     face: Item {
         SoundLine {
+            visible: root.sound
             anchors.fill: parent
             anchors.margins: root.u(2)
             plugin: root.plugin
@@ -37,7 +42,7 @@ WidgetBase {
                 turning: root.playing
                 turnTime: root.look.turnTime
                 scale: Math.max(0, root.intro) * (1 + (root.playing ? root.main.kick : 0) * 0.06)
-                TapHandler { enabled: root.usable; onTapped: root.openPlayer() }
+                TapHandler { enabled: root.usable; onTapped: root.act() }
             }
             WidgetText {
                 Layout.preferredWidth: root.u(150)
@@ -46,6 +51,7 @@ WidgetBase {
                 size: root.u(15)
             }
             SeekBar {
+                visible: root.seek
                 Layout.preferredWidth: root.u(110)
                 Layout.fillWidth: true
                 Layout.preferredHeight: root.u(22)
@@ -53,8 +59,13 @@ WidgetBase {
                 plugin: root.plugin
                 live: root.live
             }
+            PluginText {
+                visible: text !== ""
+                text: root.clock(root.time)
+                color: root.look.sub
+                font.pixelSize: Math.max(8, root.u(12) * root.textSize / 100)
+            }
             WidgetControls {
-                visible: root.controls
                 widget: root
                 size: root.u(36)
             }

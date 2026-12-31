@@ -125,7 +125,7 @@ Item {
                     readonly property var playlist: root.main.playlists.find(p => p.id === modelData) || null
                     readonly property var songs: root.main.songsOf(playlist)
                     readonly property var pictures: root.covers(playlist)
-                    readonly property bool playsNow: root.main.playing && root.main.queue.length === songs.length && songs.length > 0 && songs.every(song => root.main.queue.indexOf(song.path) >= 0)
+                    readonly property bool playsNow: root.main.playsNow(songs)
 
                     width: ListView.view.width
                     implicitHeight: Math.round(root.plugin.s(80) * root.look.rowScale)

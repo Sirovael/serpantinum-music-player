@@ -17,7 +17,7 @@ Column {
         horizontalAlignment: root.align
         color: root.widget.look.text
         font.family: root.widget.plugin.theme.fontFamily
-        font.pixelSize: Math.max(8, root.size)
+        font.pixelSize: Math.max(8, root.size * root.widget.textSize / 100)
         font.weight: Font.Black
     }
     SlidingText {
@@ -30,6 +30,6 @@ Column {
         horizontalAlignment: root.align
         color: root.widget.look.sub
         font.family: root.widget.plugin.theme.fontFamily
-        font.pixelSize: Math.max(7, root.size * 0.7)
+        font.pixelSize: Math.max(7, root.size * 0.7 * root.widget.textSize / 100)
     }
 }

@@ -12,6 +12,7 @@ Item {
     property bool live: true
     property real size: look.all.lyricsSize
     property bool clickable: true
+    property int align: Text.AlignHCenter
     readonly property var lyrics: main.lyrics
     readonly property bool has: lyrics.path === main.path && lyrics.lines.length > 0
 
@@ -60,7 +61,8 @@ Item {
                 id: words
                 x: root.plugin.s(10)
                 width: parent.width - 2 * x
-                horizontalAlignment: Text.AlignHCenter
+                horizontalAlignment: root.align
+                transformOrigin: root.align === Text.AlignLeft ? Item.Left : root.align === Text.AlignRight ? Item.Right : Item.Center
                 text: line.modelData[1] !== "" ? line.modelData[1] : root.lyrics.timed ? "♪" : " "
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap

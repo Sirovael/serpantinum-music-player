@@ -320,6 +320,10 @@ PluginMain {
         return playlist ? playlist.songs.map(p => byPath[p]).filter(song => song) : [];
     }
 
+    // The chosen picture of a playlist, or the cover of its first song that has one
+    function faceOf(playlist) { return playlist && playlist.cover ? coverOf(playlist) : coverOf(songsOf(playlist).find(song => song.cover)); }
+    function playsNow(list) { return playing && list.length > 0 && queue.length === list.length && list.every(song => queue.indexOf(song.path) >= 0); }
+
     function refresh() { send("scan"); }
 
     function search(text) {
@@ -446,7 +450,7 @@ PluginMain {
     }
 
     Timer {
-        interval: root.watchers < 1 ? 1000 : root.readers > 0 && root.lyrics.timed ? 120 : 500
+        interval: root.readers > 0 && root.lyrics.timed ? 120 : root.watchers < 1 ? 1000 : 500
         repeat: true
         running: root.playing && root.watchers + root.glances > 0
         triggeredOnStart: true

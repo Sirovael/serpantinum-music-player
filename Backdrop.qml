@@ -15,7 +15,7 @@ ClippingRectangle {
     property bool live: true
     property real intro: 1
     readonly property bool moving: live && visible && main.playing
-    readonly property string kind: look.all.backdrop
+    property string kind: look.all.backdrop
     readonly property real strength: look.all.backdropStrength / 100
 
     color: "transparent"
