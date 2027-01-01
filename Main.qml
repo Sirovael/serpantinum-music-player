@@ -27,6 +27,10 @@ PluginMain {
     // the server in use is the one that the player set up, so its address and key are nobody's business
     readonly property bool ownServer: server.state === "ready" && look.all.jellyfinUrl === server.url
     property var downloads: ({})
+    property var imports: ({})      // id of a playlist that a file is turned into: its name, and how many songs are done of how many
+    property var importEnd: null    // the last one, when songs of it are missing
+    readonly property var importing: Object.keys(imports).map(id => imports[id])
+    signal imported(string id)
     property int batchDone: 0       // saved since the last time nothing was downloading
     property string _savedTitle: ""
     readonly property var jobs: Object.keys(downloads).map(id => Object.assign({ "id": id }, downloads[id]))
@@ -140,6 +144,7 @@ PluginMain {
                 root.readTotal = 0;
                 root.downloads = ({});
                 root.albumsWanted = ({});
+                root.imports = ({});
                 root.batchDone = 0;
                 root.notice = !root.runs ? plugin.t("err_exec", "Allow this plugin to run commands in Settings > Plugins")
                     : code === -1 ? plugin.t("err_missing", "{program} isn't installed").replace("{program}", "python3")
@@ -240,6 +245,15 @@ PluginMain {
             albumProblems = _with(albumProblems, e.id, e.problem || undefined);
             if (e.items.length > 0) albumSongs = _with(albumSongs, e.id, e.items);
             break;
+        case "import":
+            if (e.opened) {
+                imported(e.id);
+                break;
+            }
+            imports = _with(imports, e.id, e.busy ? { "name": e.name, "done": e.done, "total": e.total } : undefined);
+            importEnd = e.busy || e.missing === 0 || e.problem === "stopped" ? null : { "id": e.id, "name": e.name, "missing": e.missing, "problem": e.problem };
+            if (!e.busy && busyJobs.length === 0) _batchEnded();
+            break;
         case "recent":
             recentSearches = e.items;
             break;
@@ -300,6 +314,7 @@ PluginMain {
     }
 
     function _batchEnded() {
+        if (importing.length > 0) return;       // between two songs of a playlist
         const count = batchDone;
         batchDone = 0;
         if (count === 0 || opened > 0 || !look.all.osdDownloads) return;
@@ -333,6 +348,9 @@ PluginMain {
             "network": plugin.t("err_network", "Allow this plugin to use the network in Settings > Plugins"),
             "unavailable": plugin.t("err_unavailable", "This song isn't available"),
             "full": plugin.t("err_full", "The disk is full"),
+            "list_stream": plugin.t("err_list_stream", "That .m3u8 file is a video stream, not a list of songs"),
+            "list_empty": plugin.t("err_list_empty", "There are no songs in that file"),
+            "list_file": plugin.t("err_list_file", "Couldn't read that file"),
             "picture": plugin.t("err_picture", "That picture can't be used. Try another one."),
             "folder": plugin.t("err_folder", "Can't write to the music folder"),
             "failed": plugin.t("err_failed", "That didn't work. Try again, or update yt-dlp.")
@@ -374,7 +392,8 @@ PluginMain {
     function search(text, whole) {
         const wanted = text.trim();
         if (wanted === "") return;
-        forAlbums = whole === true && !/youtube\.com|youtu\.be/.test(wanted);      // a link says itself what it is
+        // a link says itself what it is
+        forAlbums = /youtube\.com\/(playlist\?\S*\blist=OLAK5uy_|browse\/MPREb_)/.test(wanted) || (whole === true && !/youtube\.com|youtu\.be/.test(wanted));
         query = wanted;
         results = [];
         albums = [];
@@ -383,7 +402,14 @@ PluginMain {
         searchProblem = online ? "" : "network";
         searching = online;
         if (!online) return;
-        send("search", { "query": wanted, "albums": forAlbums });
+        send("search", { "query": wanted, "albums": forAlbums, "source": look.all.source });
+    }
+    // YouTube Music, SoundCloud or both
+    function searchIn(source) {
+        if (look.all.source === source) return;
+        look.set("source", source);
+        look.save();
+        if (query !== "" && !forAlbums) search(query);
     }
     // Songs or albums: what was searched for is searched again as the other kind
     function searchKind(whole) {
@@ -424,6 +450,19 @@ PluginMain {
 
     // Every song of the YouTube playlist, into a playlist of the same name
     function downloadAll() { send("download-all", { "name": listName, "items": results.map(item => ({ "id": item.id, "title": item.title, "artist": item.artist })) }); }
+    // A playlist file (.m3u8, .m3u) becomes a playlist, and its songs are downloaded
+    function importFile(path) { send("import", { "path": path }); }
+    function importAgain(id) {
+        importEnd = null;
+        send("import-again", { "id": id });
+    }
+    function forgetMissing(id) {
+        importEnd = null;
+        send("import-forget", { "id": id });
+    }
+    function importText(one) { return one.total > 0 ? plugin.t("import_level", "{done} of {total} songs").replace("{done}", one.done).replace("{total}", one.total) : ""; }
+    function missingText(count) { return count === 1 ? plugin.t("import_missing_one", "1 song is missing") : plugin.t("import_missing", "{count} songs are missing").replace("{count}", count); }
+
     function retryFailed() { for (const job of failedJobs) download(job); }
     function forgetFailed() {
         const next = {};
@@ -570,6 +609,7 @@ PluginMain {
             root.tab = 1;
             root.search(String(text), true);
         }
+        function importList(path) { root.importFile(String(path)); }
         function open(page) { root.openTab(String(page)); }
         function play(text): string {
             const words = String(text).toLowerCase().split(" ").filter(word => word !== "");

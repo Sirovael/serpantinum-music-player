@@ -83,6 +83,7 @@ const sections = [
         { key: "folder", type: "text", initial: "" },
         { key: "tidyNames", type: "switch", initial: true },
         { key: "format", type: "pick", initial: "best", choices: ["best", "m4a", "mp3"] },
+        { key: "source", type: "pick", initial: "all", choices: ["all", "youtube", "soundcloud"] },
         { key: "results", type: "slider", initial: 20, min: 10, max: 50, step: 5, unit: "" },
         { key: "atOnce", type: "slider", initial: 2, min: 1, max: 6, step: 1, unit: "" }
     ] },

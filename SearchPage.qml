@@ -83,6 +83,24 @@ Item {
             }
         }
 
+        // Where songs are searched for. A link and an album say that themselves
+        Row {
+            visible: !root.main.forAlbums && root.album === null && root.main.listName === ""
+            spacing: root.plugin.s(6)
+            Repeater {
+                model: [["all", "", root.plugin.t("source_all", "All")], ["youtube", "music", "YouTube Music"], ["soundcloud", "soundcloud", "SoundCloud"]]
+                Chip {
+                    required property var modelData
+                    plugin: root.plugin
+                    size: root.plugin.s(28)
+                    source: modelData[1]
+                    text: modelData[2]
+                    on: root.look.all.source === modelData[0]
+                    onClicked: root.main.searchIn(modelData[0])
+                }
+            }
+        }
+
         // Over the songs of an album or of a YouTube playlist
         RowLayout {
             id: whole
@@ -179,13 +197,13 @@ Item {
                         function onSaved(id) { if (id === row.modelData) row.celebrate(); }
                     }
 
-                    // Where the song comes from. One width for both logos, so they stand in line
-                    PluginIcon {
+                    // Where the song comes from. One width for all logos, so they stand in line
+                    SourceIcon {
                         Layout.preferredWidth: root.plugin.s(24)
-                        horizontalAlignment: Text.AlignHCenter
-                        text: row.modelData.indexOf("sc:") === 0 ? Icons.soundcloud : Icons.youtube
+                        kind: row.modelData.indexOf("sc:") === 0 ? "soundcloud" : row.item && row.item.music ? "music" : "youtube"
+                        size: root.look.f(18)
                         color: root.look.sub
-                        font.pixelSize: root.look.f(18)
+                        back: root.look.surface0
                     }
 
                     PluginText {
@@ -267,7 +285,7 @@ Item {
                 more: busy || root.wrong !== "" ? ""
                     : root.main.query !== "" ? root.plugin.t("search_none_more", "Try another spelling or fewer words.")
                     : root.main.forAlbums ? root.plugin.t("search_start_albums", "Type an album or an artist, then download the whole album or single songs of it.")
-                    : root.plugin.t("search_start_more", "Type a song or an artist, then download what you like.")
+                    : root.plugin.t("search_start_more", "Type a song or an artist, or paste a link from YouTube Music or YouTube.")
             }
 
             Column {

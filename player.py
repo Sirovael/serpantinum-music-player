@@ -26,6 +26,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from importer import LINK, Imports
 from jellyfin import PREFIX, Jellyfin
 from server import Server
 
@@ -34,12 +35,13 @@ MPRIS = ("/usr/lib/mpv-mpris/mpris.so", "/usr/lib/mpv/scripts/mpris.so", "/etc/m
          "/usr/share/mpv/scripts/mpris.so", "/usr/lib64/mpv/mpris.so")
 LYRICS = "https://lrclib.net/api/"
 SONGS = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false"
+ABOUT = "https://www.youtube.com/oembed?"
 ONLY_SONGS = "EgWKAQIIAWoKEAkQBRADEAoQEA=="     # the "Songs" filter of YouTube Music
 ONLY_ALBUMS = "EgWKAQIYAWoKEAkQBRADEAoQEA=="    # and its "Albums" filter
 ALBUM = re.compile(r"OLAK5uy_[\w-]{20,60}")      # the songs of an album, as a playlist
 ID = re.compile(r"[\w-]{11}|sc:\d+")            # of a song on YouTube, or on SoundCloud
-PLAYLIST = re.compile(r"youtube\.com/playlist\?\S*?\blist=([\w-]{10,})")
-LINK = re.compile(r"(?:youtube\.com/\S*?[?&]v=|youtube\.com/shorts/|youtu\.be/)([\w-]{11})")
+PLAYLIST = re.compile(r"youtube\.com/(?:playlist\?\S*?\blist=|browse/VL)([\w-]{10,})")
+ALBUM_LINK = re.compile(r"youtube\.com/(?:playlist\?\S*?\blist=(OLAK5uy_[\w-]+)|browse/(MPREb_[\w-]+))")      # both kinds that YouTube Music gives
 NOISE = re.compile(
     r"\s*[\(\[【]\s*(?:the\s+)?(?:official|offical|lyrics?|lyric video|audio|video|music video|visuali[sz]er|clip officiel|"
     r"hd|hq|4k|m/?v|full song|remastered in 4k)\b[^)\]】]*[\)\]】]", re.I)
@@ -437,7 +439,9 @@ class Library:
         self.note(path, plays=self.stats["songs"].get(path, {}).get("plays", 0) + 1, last=round(time.time()))
 
     def tell_lists(self):
-        say("playlists", playlists=[{**p, "cover": self.picture(p)} for p in self.lists])
+        # of a playlist from a file, only the songs that are still missing matter to the window
+        say("playlists", playlists=[{**{k: v for k, v in p.items() if k not in ("plan", "from")}, "cover": self.picture(p), "missing": [
+            {"title": s["title"], "artist": s["artist"], "seconds": s["seconds"]} for s in p.get("plan", []) if not s.get("path")]} for p in self.lists])
 
     def picture(self, entry):
         """The picture that was chosen for a playlist, or nothing."""
@@ -657,6 +661,8 @@ class Downloads:
         self.recent_file = data / "searches.json"
         self.recent = read_json(self.recent_file, [])
         self.running = {}
+        self.tasks = {}     # id of a song: the work on its download
+        self.wrong = {}     # and why the last one failed
         self.finding = None
         self.query = ""
 
@@ -683,7 +689,7 @@ class Downloads:
             # when yt-dlp has ended, only work on this computer is left
             if proc is None or proc.returncode is None:
                 stop(self.running.pop(id_))
-                say("download", id=id_, state="error", problem="network")
+                self.fail(id_, "network")
 
     def remember(self, query):
         self.recent = ([query] + [q for q in self.recent if q.lower() != query.lower()])[:8] if query else []
@@ -693,13 +699,21 @@ class Downloads:
     def tell(self):
         say("recent", items=self.recent)
 
-    async def search(self, query):
+    async def search(self, query, source="all"):
+        """Songs by name, from YouTube Music ("youtube"), SoundCloud ("soundcloud") or both, or what a link leads to."""
         self.query, self.asked = query, None
         stop(self.finding)
+        self.finding = None
         if not self.online or not shutil.which("yt-dlp"):
             say("results", query=query, items=[], problem="yt-dlp" if self.online else "network")
             return
-        link, whole = LINK.search(query), PLAYLIST.search(query)
+        album, link, whole = ALBUM_LINK.search(query), LINK.search(query), PLAYLIST.search(query)
+        if album:
+            await self.search_link(query, album[1] or album[2])
+            return
+        if not link and not whole and source == "youtube":
+            await self.search_songs(query, None)
+            return
         wanted = ("https://www.youtube.com/watch?v=" + link[1] if link else
                   "https://www.youtube.com/playlist?list=" + whole[1] if whole else f"scsearch{self.results}:{query}")
         proc = self.finding = await asyncio.create_subprocess_exec(
@@ -711,7 +725,7 @@ class Downloads:
             await proc.communicate()
             return
         if not link and not whole:
-            await self.search_songs(query, proc)
+            await self.search_songs(query, proc, source != "soundcloud")
             return
         out, err = await proc.communicate()
         if self.finding is not proc or self.query != query:
@@ -727,7 +741,7 @@ class Downloads:
         for entry in self.playable(entries):
             title, artist = split_name(entry.get("title"), entry.get("channel") or entry.get("uploader"))
             items.append({"id": entry["id"], "title": title, "artist": artist, "seconds": round(entry["duration"]),
-                          "cover": f"https://i.ytimg.com/vi/{entry['id']}/mqdefault.jpg"})
+                          "cover": f"https://i.ytimg.com/vi/{entry['id']}/mqdefault.jpg", "music": "music.youtube.com" in query})
         say("results", query=query, items=items, problem="", list=str(found.get("title") or "") if whole else "")
 
     @staticmethod
@@ -783,8 +797,15 @@ class Downloads:
             return "failed"
         if not shutil.which("yt-dlp"):
             return "yt-dlp"
+        found, wrong = await self.look("--flat-playlist", "--playlist-end", "200", "--", "https://www.youtube.com/playlist?list=" + id_)
+        if not wrong:
+            album["songs"] = self.songs_of(found, album["artist"])
+        return wrong or ("" if album["songs"] else "unavailable")
+
+    async def look(self, *what):
+        """Ask yt-dlp about something. Returns its answer, and what went wrong."""
         proc = await asyncio.create_subprocess_exec(
-            "yt-dlp", "--ignore-config", "--flat-playlist", "--no-warnings", "--playlist-end", "200", "-J", "--", "https://www.youtube.com/playlist?list=" + id_,
+            "yt-dlp", "--ignore-config", "--no-warnings", "-J", *what,
             stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, start_new_session=True)
         self.looking.add(proc)
         if not self.online:     # taken away while yt-dlp was starting
@@ -792,17 +813,48 @@ class Downloads:
         out, err = await proc.communicate()
         self.looking.discard(proc)
         if not self.online:
-            return "network"
+            return {}, "network"
         try:
-            entries = json.loads(out).get("entries") or []
-        except (ValueError, AttributeError):
-            return problem(err.decode("utf-8", "replace"))
-        # the titles of an album are right as they are, also with a dash in them
-        album["songs"] = [{
+            return dict(json.loads(out)), ""
+        except (ValueError, TypeError):
+            return {}, problem(err.decode("utf-8", "replace"))
+
+    def songs_of(self, found, artist):
+        """The songs of an album. Their titles are right as they are, also with a dash in them."""
+        return [{
             "id": entry["id"], "title": entry.get("title") or "?",
-            "artist": re.sub(r"\s*-\s*Topic$", "", entry.get("channel") or entry.get("uploader") or "") or album["artist"],
-            "seconds": round(entry["duration"]), "cover": f"https://i.ytimg.com/vi/{entry['id']}/mqdefault.jpg"} for entry in self.playable(entries)]
-        return "" if album["songs"] else "unavailable"
+            "artist": re.sub(r"\s*-\s*Topic$", "", entry.get("channel") or entry.get("uploader") or "") or artist, "music": True,
+            "seconds": round(entry["duration"]), "cover": f"https://i.ytimg.com/vi/{entry['id']}/mqdefault.jpg"} for entry in self.playable(found.get("entries") or [])]
+
+    async def search_link(self, query, id_):
+        """The one album that a link leads to, shown like an album that was searched for."""
+        mine = self.asked = object()
+        found, wrong = await self.look("--flat-playlist", "--playlist-end", "200", "--", "https://music.youtube.com/" + ("browse/" if id_.startswith("MPREb_") else "playlist?list=") + id_)
+        if self.asked is not mine:
+            return
+        items, id_ = [], str(found.get("id") or "")
+        songs = self.songs_of(found, "") if ALBUM.fullmatch(id_) else []
+        if songs:
+            names = [song["artist"] for song in songs]
+            name, artist = re.sub(r"^Album - ", "", str(found.get("title") or "?")), max(names, key=names.count)
+            self.albums[id_] = {"songs": songs, "name": name, "artist": artist, "year": ""}
+            items = [{"id": id_, "title": name, "artist": artist, "year": "", "kind": "Album", "cover": songs[0]["cover"]}]
+        say("results", query=query, items=items, problem=wrong or ("" if items else "unavailable"), list="", albums=True)
+
+    @staticmethod
+    def about(id_):
+        """The names of a song that only its link is known of."""
+        with urllib.request.urlopen(ABOUT + urllib.parse.urlencode({"format": "json", "url": address(id_)}), timeout=12) as got:
+            found = json.loads(got.read(1 << 20))
+        title, artist = split_name(found.get("title"), found.get("author_name"))
+        return {"id": id_, "title": title, "artist": artist}
+
+    async def from_soundcloud(self, query):
+        """A few songs of SoundCloud, or none when it can't be asked: it is only the second choice."""
+        if not self.online or not shutil.which("yt-dlp"):
+            return []
+        found, _ = await self.look("--flat-playlist", "--", f"scsearch5:{query}")
+        return self.soundcloud(found)
 
     def part(self, album_id, id_):
         """Remember that a song is downloaded for that album."""
@@ -837,12 +889,21 @@ class Downloads:
         self.library.seen.pop(path, None)
         return True
 
-    async def search_songs(self, query, proc):
+    async def search_songs(self, query, proc, music=True):
         """Songs from YouTube Music and, through the yt-dlp that is already running, from SoundCloud, in turns."""
-        (out, err), youtube = await asyncio.gather(proc.communicate(), asyncio.to_thread(self.youtube, query), return_exceptions=True)
-        if self.finding is not proc or self.query != query:
+        mine = self.asked = object()
+
+        async def nothing(answer):
+            return answer
+        (out, err), youtube = await asyncio.gather(
+            proc.communicate() if proc else nothing((b"{}", b"")),
+            asyncio.to_thread(self.youtube, query) if music else nothing([]), return_exceptions=True)
+        if self.asked is not mine or self.finding is not proc:
             return
         self.finding = None
+        if not self.online:     # taken away in between
+            say("results", query=query, items=[], problem="network")
+            return
         errors = ""
         if isinstance(youtube, Exception):
             errors, youtube = str(youtube), []
@@ -905,7 +966,7 @@ class Downloads:
                 continue
             hours, minutes, seconds = (int(n or 0) for n in length.groups())
             covers = [c.get("url", "") for some in every(entry.get("thumbnail"), "thumbnails") for c in some]
-            items.append({"id": id_, "title": texts[0], "artist": about[0], "seconds": hours * 3600 + minutes * 60 + seconds,
+            items.append({"id": id_, "title": texts[0], "artist": about[0], "seconds": hours * 3600 + minutes * 60 + seconds, "music": True,
                           "cover": re.sub(r"=w\d+-h\d+", "=w300-h300", covers[-1]) if covers else ""})
         return items
 
@@ -944,27 +1005,40 @@ class Downloads:
             entry["songs"].insert(next(after, len(entry["songs"])), path)
             self.library.save_lists()
 
+    def fail(self, id_, kind, **more):
+        self.wrong[id_] = kind
+        say("download", id=id_, state="error", problem=kind, **more)
+
     def start(self, id_, title, artist):
         if id_ in self.running or not ID.fullmatch(id_):
             return
+        self.wrong.pop(id_, None)
         if not self.online or not shutil.which("yt-dlp"):
-            say("download", id=id_, state="error", problem="yt-dlp" if self.online else "network", title=title, artist=artist)
+            self.fail(id_, "yt-dlp" if self.online else "network", title=title, artist=artist)
             return
         self.running[id_] = None
         say("download", id=id_, state="waiting", progress=0, title=title, artist=artist)
-        spawn(self.fetch(id_, title, artist))
+        task = self.tasks[id_] = spawn(self.fetch(id_, title, artist, self.tasks.get(id_)))
+        task.add_done_callback(lambda _: self.tasks.pop(id_, None) if self.tasks.get(id_) is task else None)
 
-    async def fetch(self, id_, title, artist):
+    def wanted(self, id_):
+        """Whether the work that asks is still to be done: not when it was stopped, also when the song was started again since then."""
+        return id_ in self.running and self.tasks.get(id_) is asyncio.current_task()
+
+    async def fetch(self, id_, title, artist, before):
         folder = self.work / id_
+        if before:      # the same song was stopped a moment ago, and still clears its folder
+            await asyncio.wait([before])
         try:
             async with self.gate:
-                if id_ not in self.running:
+                if not self.wanted(id_):
                     return
                 await self._fetch(id_, title, artist, folder)
         except OSError as e:
-            say("download", id=id_, state="error", problem="full" if e.errno == 28 else "folder")
+            self.fail(id_, "full" if e.errno == 28 else "folder")
         finally:
-            self.running.pop(id_, None)
+            if self.wanted(id_):
+                del self.running[id_]
             shutil.rmtree(folder, ignore_errors=True)
 
     async def _fetch(self, id_, title, artist, folder):
@@ -981,7 +1055,7 @@ class Downloads:
         proc = await asyncio.create_subprocess_exec(
             *argv, "--", address(id_), stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, start_new_session=True)
-        if id_ not in self.running:     # stopped while yt-dlp was starting
+        if not self.wanted(id_):        # stopped while yt-dlp was starting
             stop(proc)
             await proc.communicate()
             return
@@ -995,11 +1069,11 @@ class Downloads:
                 say("download", id=id_, state="running", progress=last)
         text = (await errors).decode("utf-8", "replace")
         code = await proc.wait()
-        if id_ not in self.running:
+        if not self.wanted(id_):
             return
         song = next((f for f in folder.glob("song.*") if f.suffix.lower() in AUDIO), None)
         if code != 0 or song is None:
-            say("download", id=id_, state="error", problem=problem(text))
+            self.fail(id_, problem(text))
             return
         cover = folder / "cover.jpg"
         picture = next((f for f in folder.glob("song.*") if f.suffix.lower() in (".webp", ".jpg", ".png")), None)
@@ -1508,6 +1582,7 @@ def spawn(work):
     task = asyncio.ensure_future(work)
     TASKS.add(task)
     task.add_done_callback(done)
+    return task
 
 
 def done(task):
@@ -1529,12 +1604,23 @@ async def show(path):
         await run("xdg-open", os.path.dirname(path))
 
 
-async def handle(cmd, library, downloads, player, lyrics, server):
+async def handle(cmd, library, downloads, player, lyrics, server, imports):
     name = cmd.get("cmd")
     if name == "scan":
         await asyncio.gather(library.scan(), library.sync())
     elif name == "search":
-        await (downloads.search_albums if cmd.get("albums") else downloads.search)(str(cmd["query"]))
+        if cmd.get("albums") and not ALBUM_LINK.search(str(cmd["query"])):
+            await downloads.search_albums(str(cmd["query"]))
+        else:
+            await downloads.search(str(cmd["query"]), cmd.get("source", "all"))
+    elif name == "import":
+        await imports.open(str(cmd["path"]))
+    elif name == "import-again":
+        await imports.again(cmd["id"])
+    elif name == "import-stop":
+        imports.stop(cmd["id"])
+    elif name == "import-forget":
+        imports.forget(cmd["id"])
     elif name == "server":
         await server.do(cmd["do"], cmd.get("value"))
     elif name == "album":
@@ -1550,6 +1636,7 @@ async def handle(cmd, library, downloads, player, lyrics, server):
     elif name == "download-all":
         downloads.start_all(cmd["name"], cmd["items"])
     elif name == "cancel-all":
+        imports.stop_all()
         downloads.cancel_all()
     elif name == "remove":
         if await library.remove(cmd["path"]):
@@ -1611,6 +1698,7 @@ async def handle(cmd, library, downloads, player, lyrics, server):
             there = [p for p in entry["songs"] if p in library.songs][max(0, int(cmd["index"])):]
             entry["songs"].insert(entry["songs"].index(there[0]) if there else len(entry["songs"]), cmd["path"])
         elif name == "list-remove":
+            imports.stop(cmd["id"])
             library.undress(entry)
             library.lists.remove(entry)
         library.save_lists()
@@ -1624,6 +1712,7 @@ async def main():
     library = Library(data, cache, Path(chosen).expanduser() if chosen else music_dir())
     lyrics = Lyrics(library, cache)
     downloads = Downloads(library, lyrics, data, cache)
+    imports = Imports(library, downloads, say, spawn)
     player = Player(library, data, run_dir)
     server = library.host = Server(data, library.music, run, say)
 
@@ -1647,7 +1736,7 @@ async def main():
     async def listen():
         async for line in stdin:
             try:
-                spawn(handle(json.loads(line), library, downloads, player, lyrics, server))
+                spawn(handle(json.loads(line), library, downloads, player, lyrics, server, imports))
             except ValueError:
                 pass
         ended.set()

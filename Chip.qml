@@ -8,6 +8,7 @@ Rectangle {
     property var plugin: null
     readonly property var look: plugin.main.look
     property string icon: ""
+    property string source: ""      // or the logo of a place that songs come from
     property string text: ""
     property bool on: false
     property real size: plugin.s(30)
@@ -34,6 +35,17 @@ Rectangle {
         id: content
         anchors.centerIn: parent
         spacing: root.plugin.s(6)
+        Loader {
+            anchors.verticalCenter: parent.verticalCenter
+            active: root.source !== ""
+            visible: active
+            sourceComponent: SourceIcon {
+                kind: root.source
+                size: root.look.f(root.textSize + 4)
+                color: root.on ? root.look.ink : root.look.text
+                back: root.on ? root.look.accent : root.look.surface1
+            }
+        }
         PluginIcon {
             anchors.verticalCenter: parent.verticalCenter
             visible: text !== ""

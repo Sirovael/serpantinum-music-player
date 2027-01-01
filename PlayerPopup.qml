@@ -199,6 +199,19 @@ Popup {
                 coverPicker.active = true;
                 coverPicker.item.openPicker("");
             }
+            function chooseList() {
+                listPicker.active = true;
+                listPicker.item.openWithOptionalPath("");
+            }
+            function openList(id, missing) {
+                lists.openId = id;
+                lists.lacking = missing === true;
+                show(3);
+            }
+            function findSong(song) {
+                root.main.search((song.artist + " " + song.title).trim());
+                show(1);
+            }
             function openNewPlaylist() {
                 lists.waiting = "open";
                 show(3);
@@ -206,6 +219,7 @@ Popup {
 
             function goBack() {
                 if (coverPicker.item && coverPicker.item.opened) coverPicker.item.close();
+                else if (listPicker.item && listPicker.item.opened) listPicker.item.close();
                 else if (songMenu.open) songMenu.song = null;
                 else if (picker.song) picker.song = null;
                 else if (tab === 1 && search.goBack()) return true;
@@ -313,6 +327,7 @@ Popup {
                         plugin: root.plugin
                         main: root.main
                         live: root.shown
+                        onShow: id => body.openList(id, true)
                     }
 
                     Item {
@@ -457,9 +472,29 @@ Popup {
                     onClosed: root.forceActiveFocus()
                 }
             }
+            // And for choosing a playlist file
+            Loader {
+                id: listPicker
+                active: false
+                sourceComponent: FilePicker {
+                    rootObj: root
+                    focus: true
+                    titleText: root.plugin.t("import_choose", "Choose a playlist file")
+                    fileIcon: Icons.playlist
+                    nameFilters: ["*.m3u8", "*.m3u"]
+                    extraPlaces: [{ "name": root.plugin.t("import_music", "Music"), "icon": Icons.note, "path": String(StandardPaths.writableLocation(StandardPaths.MusicLocation)) }]
+                    lastVisitedFolder: StandardPaths.writableLocation(StandardPaths.DownloadLocation)
+                    onFileSelected: path => root.main.importFile(path)
+                    onClosed: root.forceActiveFocus()
+                }
+            }
             Connections {
                 target: root
-                function onShownChanged() { if (!root.shown && coverPicker.item) coverPicker.item.close(); }
+                function onShownChanged() {
+                    if (root.shown) return;
+                    if (coverPicker.item) coverPicker.item.close();
+                    if (listPicker.item) listPicker.item.close();
+                }
             }
         }
     }

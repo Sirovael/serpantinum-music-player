@@ -31,6 +31,7 @@ const expand = String.fromCodePoint(0xF0616);
 const shrink = String.fromCodePoint(0xF0615);
 const lyrics = String.fromCodePoint(0xF0369);
 const queue = String.fromCodePoint(0xF027B);
+const importFile = String.fromCodePoint(0xF0220);
 const folder = String.fromCodePoint(0xF024B);
 const sleep = String.fromCodePoint(0xF04B2);
 const undo = String.fromCodePoint(0xF054D);

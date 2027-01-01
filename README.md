@@ -1,6 +1,6 @@
 # Music player and downloader for Serpantinum
 
-**Download music and play it**, without leaving the shell. Search YouTube Music and SoundCloud, click download, and the song is saved as an audio file in your Music folder. Sort your songs into playlists and play them offline, all in the look of Serpantinum's Material widgets. It also plays from your own Jellyfin server.
+**Download music and play it**, without leaving the shell. Search YouTube Music and SoundCloud, click download, and the song is saved as an audio file in your Music folder. Sort your songs into playlists, or import a playlist file, and play them offline, all in the look of Serpantinum's Material widgets. It also plays from your own Jellyfin server.
 
 > **HUGE thanks to [mus138](https://github.com/mus138)!** The whole Jellyfin support and the Albums page are their work, a gift to everyone who uses this player.
 
@@ -19,24 +19,32 @@ The mini player, under its bar button.
 
 ## Downloading music
 
-1. Open the player and go to **Search**. Type a song or an artist, or paste a YouTube link. The results are songs only, no videos; a logo on each one shows whether it is from YouTube or SoundCloud.
+1. Open the player and go to **Search**. Type a song or an artist, or paste a link from YouTube Music or YouTube. The results are songs only, no videos. The buttons below the field choose where to search: **YouTube Music**, **SoundCloud** or both. A logo on each song shows where it is from.
 2. Click the download button beside a result. Several songs can download at the same time, and a strip at the top shows how far they are on every page. If one doesn't work, you can try it again from there.
 3. The song appears under **Songs** with its cover. The title and artist are written into the file. From there you can play it, love it or add it to playlists.
 4. Its lyrics are saved beside it as a `.lrc` file, when lrclib.net has them and "Find lyrics online" is on.
 
 **Whole albums:** choose **Albums** beside the search field. The search then finds only albums, on YouTube Music. The button beside one downloads all its songs; a click on it shows them, so you can also take single ones. An album gets a folder of its own, `Artist - Album`, with numbered songs, and shows up on the **Albums** page. A song of it that you already have is not downloaded again. Singles are left out.
 
+**Playlist files:** open **Playlists** and click **Import** to turn a `.m3u8` or `.m3u` file into a playlist, for example one that you exported from another player or a streaming service. Songs you already have are used as they are. The others are searched for on YouTube Music, then on SoundCloud, and downloaded, and the playlist keeps the order of the file.
+
+- Artist, title and length have to fit, so that a cover version or a live recording doesn't slip in. Songs that aren't clearly found are listed as missing. Click one to search for it yourself.
+- You can stop at any time, and go on with **Try again**, also after a restart. Importing the same file again only adds what is new in it.
+- A `.m3u8` file can also be a video stream from a website. That isn't a playlist of songs, and the player says so.
+
+Some more things to know:
+
 - Songs are normal audio files in your Music folder (or another folder you choose), so other players can use them too.
 - They keep the best sound there is online. You can also have them saved as M4A or MP3.
 - Songs you already have in that folder show up as well.
-- Paste the link of a YouTube playlist to see its songs (up to 200). **Download all** saves them into a playlist of the same name, in the same order. A link to a video only ever gives you that one song.
+- Paste the link of a playlist on YouTube Music or YouTube to see its songs (up to 200). **Download all** saves them into a playlist of the same name, in the same order. The link of an album on YouTube Music opens that album. A link to a video only ever gives you that one song.
 
 Only download what you are allowed to.
 
 ## What it has
 
 - **Search and downloads** from YouTube Music and SoundCloud, with `yt-dlp`, and a search for whole albums. SoundCloud songs that only paying listeners can hear in full are left out.
-- **Playlists** of your downloaded songs, sorted by dragging, with your own picture as the cover. Open a playlist and click its cover to choose one.
+- **Playlists** of your downloaded songs, or imported from a `.m3u8` file, sorted by dragging, with your own picture as the cover. Open a playlist and click its cover to choose one.
 - **Player** in three sizes (mini, normal, large) with pages for home, search, songs, playlists, lyrics and queue, and settings.
 - **Lyrics** that follow the song. Click a line to go there.
 - **Albums**, of your own files and of a Jellyfin server.
@@ -122,7 +130,7 @@ serpantinum plugin popup sirovael.music-player player toggle
 serpantinum plugin ipc sirovael.music-player toggle
 ```
 
-Instead of `toggle` the second one also takes `next`, `previous`, `love`, `mute`, `mini`, `status`, `volume 40` (or `volume +5`), `play "part of a name"`, `playlist "a name"`, `sleep 30` (minutes, 0 turns it off), `search "a song"`, `albums "an album"`, `open <page>` (home, search, songs, playlists, albums, playing, settings), `look <name>` (or `look surprise`) and `set <option> <value>`, for example `set accent cover`. The names of all options are in `Options.js`.
+Instead of `toggle` the second one also takes `next`, `previous`, `love`, `mute`, `mini`, `status`, `volume 40` (or `volume +5`), `play "part of a name"`, `playlist "a name"`, `sleep 30` (minutes, 0 turns it off), `search "a song"`, `albums "an album"`, `importList "/path/to/file.m3u8"`, `open <page>` (home, search, songs, playlists, albums, playing, settings), `look <name>` (or `look surprise`) and `set <option> <value>`, for example `set accent cover`. The names of all options are in `Options.js`.
 
 ## Where things are
 
@@ -135,6 +143,7 @@ Deleting a playlist never deletes its songs. Deleting a song moves the file and 
 ## Privacy
 
 - Searches go to YouTube Music and SoundCloud, and downloads to the one that has the song. Covers in the search results are loaded from their image servers.
+- Importing a playlist file sends the artist and title of each song you don't have yet to YouTube Music and, when it isn't there, to SoundCloud. The file itself stays on your computer.
 - While lyrics are shown for a song that has none of its own, its title, artist and length go to lrclib.net. The same happens once after a download, to save the lyrics. Turn off "Find lyrics online" to stop both.
 - **Set up Jellyfin for me** downloads Jellyfin from repo.jellyfin.org, once per press. That server doesn't look up your music on the internet. Its login and key are kept in the plugin's data folder, in a file that only your user can read; the key is also in the plugin's settings.
 - Jellyfin songs, covers and favorites come from the server you enter in the settings, and only from there. Without one, no Jellyfin server is contacted.
@@ -144,6 +153,7 @@ Nothing else leaves the computer.
 ## Files
 
 - `player.py` runs in the background, starts when the player is first used, and does the searching, downloading and playing. `Main.qml` talks to it, and the other QML files only show what `Main.qml` knows.
+- `importer.py` reads playlist files and decides which search result is the right song.
 - `jellyfin.py` asks a Jellyfin server for its songs, covers, lyrics and favorites.
 - `server.py` sets up and looks after a Jellyfin server of its own, and `ServerCard.qml` is its part of the settings.
 - `Options.js` lists every option with its default. `Look.qml` turns them into colours, sizes and motion, and every part of the player asks it. `OptionsView.qml` is the settings page. A new option needs a line in `Options.js` and its texts in `i18n/en.json`.

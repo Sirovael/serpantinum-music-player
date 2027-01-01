@@ -14,11 +14,18 @@ Item {
     readonly property var look: main.look
     property string openId: ""
     property bool adding: false
+    property bool lacking: false    // shows the songs of the file that are still missing
     property var dragged: null      // the order while a song is being dragged
     property string waiting: ""     // a playlist is being made: "open" it, or open it and "add" songs
 
     readonly property var opened: main.playlists.find(p => p.id === openId) || null
     readonly property var openedSongs: main.songsOf(opened)
+    readonly property var missing: opened && opened.missing ? opened.missing : []
+    readonly property bool importing: main.imports[openId] !== undefined
+    onMissingChanged: if (missing.length === 0) lacking = false
+    // The opened playlist says itself what is missing, so the strip above needn't
+    readonly property bool told: live && main.importEnd !== null && main.importEnd.id === openId && main.importEnd.problem === ""
+    onToldChanged: if (told) Qt.callLater(() => { if (root.told) root.main.importEnd = null; })
     property real slide: opened ? 1 : 0
     Behavior on slide { NumberAnimation { duration: root.look.ms(520); easing.type: Easing.OutBack; easing.overshoot: root.look.over(0.7) } }
 
@@ -26,12 +33,16 @@ Item {
     readonly property string openedName: opened ? opened.name : ""
     onOpenedNameChanged: if (openedName !== "") title.text = openedName
     onOpenIdChanged: {
-        adding = false;
+        adding = lacking = false;
         const now = main.playlists.find(p => p.id === openId);
         if (now) title.text = now.name;
     }
     Connections {
         target: root.main
+        function onImported(id) {
+            root.waiting = "";
+            root.openId = id;
+        }
         function onPlaylistsChanged() {
             if (root.waiting === "" || root.main.playlists.length === 0) return;
             const add = root.waiting === "add";
@@ -40,10 +51,14 @@ Item {
             root.adding = add;
         }
     }
-    onAddingChanged: if (opened) songList.open()
+    onAddingChanged: {
+        if (adding) lacking = false;
+        if (opened) songList.open();
+    }
 
     function goBack() {
         if (adding) adding = false;
+        else if (lacking) lacking = false;
         else if (openId !== "") openId = "";
         else return false;
         return true;
@@ -104,6 +119,13 @@ Item {
                 icon: Icons.add
                 text: root.plugin.t("new_playlist", "New playlist")
                 onClicked: root.create()
+            }
+            WideButton {
+                owner: root.plugin
+                Layout.preferredHeight: root.plugin.s(40)
+                icon: Icons.importFile
+                text: root.plugin.t("import", "Import")
+                onClicked: root.host.chooseList()
             }
         }
 
@@ -223,7 +245,7 @@ Item {
                 plugin: root.plugin
                 icon: Icons.playlist
                 title: root.plugin.t("playlists_none", "No playlists yet")
-                more: root.plugin.t("playlists_none_more", "Type a name above, then add songs to it.")
+                more: root.plugin.t("playlists_none_more", "Type a name above and add songs to it, or import a playlist file (.m3u8). Its songs are downloaded.")
             }
         }
     }
@@ -334,16 +356,92 @@ Item {
             }
         }
 
+        // Songs of the file that nobody has, or that are still to come after a stop or a restart
+        Card {
+            Layout.fillWidth: true
+            Layout.preferredHeight: root.plugin.s(40)
+            visible: root.missing.length > 0 && !root.importing && !root.adding
+            plugin: root.plugin
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: root.plugin.s(12)
+                anchors.rightMargin: root.plugin.s(6)
+                spacing: root.plugin.s(8)
+                PluginIcon {
+                    text: Icons.alert
+                    color: root.look.accentText
+                    font.pixelSize: root.look.f(16)
+                }
+                PluginText {
+                    Layout.fillWidth: true
+                    text: root.main.missingText(root.missing.length)
+                    elide: Text.ElideRight
+                    font.pixelSize: root.look.f(12)
+                    font.weight: Font.Bold
+                }
+                Chip {
+                    plugin: root.plugin
+                    size: root.plugin.s(28)
+                    icon: root.lacking ? Icons.back : Icons.list
+                    text: root.lacking ? root.plugin.t("import_back", "Back to the songs") : root.plugin.t("import_which", "Which ones?")
+                    onClicked: root.lacking = !root.lacking
+                }
+                Chip {
+                    plugin: root.plugin
+                    size: root.plugin.s(28)
+                    icon: Icons.repeat
+                    text: root.plugin.t("retry", "Try again")
+                    onClicked: root.main.importAgain(root.openId)
+                }
+                TileButton {
+                    plugin: root.plugin
+                    size: Math.round(root.plugin.s(28))
+                    icon: Icons.close
+                    onClicked: root.main.forgetMissing(root.openId)
+                }
+            }
+        }
+
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
             SongList {
+                anchors.fill: parent
+                anchors.rightMargin: root.plugin.s(10)
+                visible: root.lacking
+                plugin: root.plugin
+                live: root.live && visible
+                keys: root.lacking ? root.missing.map((song, index) => index) : []
+
+                delegate: SongRow {
+                    id: gone
+                    required property int modelData
+                    required property int index
+                    width: ListView.view.width
+                    plugin: root.plugin
+                    main: root.main
+                    song: root.missing[modelData] || null
+                    order: index
+                    onClicked: root.host.findSong(song)
+
+                    TileButton {
+                        plugin: root.plugin
+                        icon: Icons.search
+                        baseColor: gone.hovered ? root.look.surface2 : root.look.surface1
+                        onClicked: root.host.findSong(gone.song)
+                    }
+                }
+            }
+
+            SongList {
                 id: songList
+                visible: !root.lacking
                 anchors.fill: parent
                 anchors.rightMargin: root.plugin.s(10)
                 plugin: root.plugin
-                live: root.live && root.opened !== null
+                live: root.live && root.opened !== null && visible
                 keys: root.adding ? root.main.songs.map(song => song.path) : root.dragged || root.openedSongs.map(song => song.path)
                 interactive: root.dragged === null
 
@@ -399,11 +497,12 @@ Item {
             EmptyNote {
                 anchors.centerIn: parent
                 width: parent.width * 0.8
-                visible: !root.adding && root.openedSongs.length === 0
+                visible: !root.adding && !root.lacking && root.openedSongs.length === 0
                 plugin: root.plugin
+                busy: root.importing
                 icon: Icons.note
-                title: root.plugin.t("playlist_empty", "This playlist is empty")
-                more: root.plugin.t("playlist_empty_more", "Add songs you have downloaded.")
+                title: busy ? root.plugin.t("import_busy", "Finding the songs") : root.plugin.t("playlist_empty", "This playlist is empty")
+                more: busy ? "" : root.plugin.t("playlist_empty_more", "Add songs you have downloaded.")
             }
         }
     }
