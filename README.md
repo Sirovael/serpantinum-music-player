@@ -51,8 +51,6 @@ The player uses the shell's own buttons, text fields, seek bar, font and colours
 
 Enter the server address and an API key (Jellyfin dashboard > API keys) in Settings > Jellyfin. The server's songs then show beside your local files. An **Albums** page appears with a server, or when local files have an album tag or lie in a subfolder, which then counts as an album. Favorites are those of your Jellyfin user, and the heart changes them on the server. With several users on the server, enter yours. The key gives full access to your server and is kept as plain text in the plugin's settings. Searches for lyrics and covers go to that server.
 
-The bar button has two styles under **Bar and panel**: the player's own, or one like Serpantinum's media module.
-
 ## Settings
 
 There are 65 settings and 8 ready-made looks. Open them with the cog in the player, or in Settings > Plugins > Music player. Both show the same page.

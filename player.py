@@ -360,6 +360,8 @@ class Library:
                 if target.exists():
                     return False
                 async with gate:
+                    if not self.online:
+                        return False
                     try:
                         data = await asyncio.to_thread(server.read, f"/Items/{image}/Images/Primary", maxWidth=600, format="Jpg")
                     except OSError:
@@ -389,11 +391,12 @@ class Library:
                     entry["favorite"] = value
             self.tell()
 
+        if not self.online:
+            say("notice", kind="network")
+            return
         before = song["favorite"]
         show(value)
         try:
-            if not self.online:
-                raise OSError
             await asyncio.to_thread(server.favorite, path, value)
             server.save()
         except (OSError, ValueError):
@@ -992,6 +995,9 @@ class Player:
         server = self.library.jellyfin
         if not path.startswith(PREFIX):
             return await self.ask("loadfile", path, flags)
+        if not self.library.online:
+            say("notice", kind="network")
+            return None
         url = server.stream(path)
         self.streams[url] = path
         await self.ask("set_property", "http-header-fields", [server.header()])
@@ -1129,6 +1135,14 @@ class Player:
         if not paths:
             return
         index = max(0, min(index, len(paths) - 1))
+        if not self.library.online:
+            # a server song must not even wait in mpv's list, which would ask for it when its turn comes
+            if paths[index].startswith(PREFIX):
+                say("notice", kind="network")
+                return
+            wanted = paths[index]
+            paths = [p for p in paths if not p.startswith(PREFIX)]
+            index = paths.index(wanted)
         async with self.lock:
             if not await self.begin():
                 return
@@ -1159,6 +1173,22 @@ class Player:
         rest.remove(first)
         random.shuffle(rest)
         return [first] + rest
+
+    async def cut_off(self):
+        """The network was taken away: stop a server song, and drop the ones that wait."""
+        async with self.lock:
+            if not any(p.startswith(PREFIX) for p in self.queue):
+                return
+            self.order = [p for p in self.order if not p.startswith(PREFIX)]
+            self.queue = [p for p in self.queue if not p.startswith(PREFIX)]
+            if self.path.startswith(PREFIX):
+                self.queue, self.order = [], []
+                await self.ask("stop")
+                say("notice", kind="network")
+            elif self.path in self.queue:
+                await self.ask("playlist-clear")
+                await self.around(self.queue.index(self.path))
+        self.tell()
 
     async def around(self, now):
         """Put the rest of the queue around the song that plays, without interrupting it."""
@@ -1223,6 +1253,9 @@ class Player:
     async def enqueue(self, path, after):
         """Play a song next, or after everything else."""
         if path not in self.library.songs or path == self.path:
+            return
+        if path.startswith(PREFIX) and not self.library.online:
+            say("notice", kind="network")
             return
         if not self.path:
             await self.play([path], 0)
@@ -1328,6 +1361,9 @@ async def handle(cmd, library, downloads, player, lyrics):
         downloads.config(cmd)
         lyrics.online = downloads.online and bool(cmd.get("lyricsOnline"))
         await player.config(cmd)
+        library.online = bool(cmd.get("online", True))
+        if not library.online:
+            await player.cut_off()
         await library.config(cmd)
     elif name == "lyrics":
         await lyrics.find(cmd["path"])
