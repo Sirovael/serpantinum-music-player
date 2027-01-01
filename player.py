@@ -484,10 +484,14 @@ class Library:
         """Move a song to the trash. Only songs of the library, never another file."""
         if path not in self.songs or path.startswith(PREFIX):
             return False
+        words = Path(path).with_suffix(".lrc")      # goes along, unless another song has the same name
+        shared = any(p != path and Path(p).with_suffix(".lrc") == words for p in self.songs)
         code, _, err = await run("gio", "trash", "--", path) if shutil.which("gio") else (1, b"", "")
         if code != 0:
             say("notice", kind="trash")
             return False
+        if words.is_file() and not shared:
+            await run("gio", "trash", "--", str(words))
         self.stats["songs"].pop(path, None)
         write_json(self.stats_file, self.stats)
         self.ids = {vid: p for vid, p in self.ids.items() if p != path}
@@ -521,6 +525,20 @@ class Lyrics:
         if self.wanted == path:
             lines = self.lines(text)
             say("lyrics", path=path, lines=lines, timed=any(line[0] >= 0 for line in lines), source=source)
+
+    async def keep(self, path):
+        """Save the words of a downloaded song as a .lrc file beside it. One that is there stays."""
+        song, file = self.library.songs.get(path), Path(path).with_suffix(".lrc")
+        if not song or not self.online or file.exists():
+            return
+        text, _ = await self.fetch(song)
+        if not text or not os.path.exists(path):
+            return
+        try:
+            with open(file, "x", encoding="utf-8") as out:
+                out.write(text.strip() + "\n")
+        except OSError:
+            pass        # the player still finds them online
 
     async def own(self, path):
         if path.startswith(PREFIX):
@@ -610,8 +628,9 @@ class Lyrics:
 
 
 class Downloads:
-    def __init__(self, library, data, cache):
+    def __init__(self, library, lyrics, data, cache):
         self.library = library
+        self.lyrics = lyrics
         self.work = cache / "downloading"
         shutil.rmtree(self.work, ignore_errors=True)
         self.at_once = 2
@@ -864,6 +883,7 @@ class Downloads:
         await self.library.scan()
         self.sort_in(id_, str(target))
         say("download", id=id_, state="done", path=str(target))
+        spawn(self.lyrics.keep(str(target)))
 
     @staticmethod
     def tag(song, title, artist, cover):
@@ -1420,8 +1440,8 @@ async def main():
         folder.mkdir(parents=True, exist_ok=True)
     chosen = sys.argv[4] if len(sys.argv) > 4 else ""
     library = Library(data, cache, Path(chosen).expanduser() if chosen else music_dir())
-    downloads = Downloads(library, data, cache)
     lyrics = Lyrics(library, cache)
+    downloads = Downloads(library, lyrics, data, cache)
     player = Player(library, data, run_dir)
 
     say("ready", missing=[p for p in ("mpv", "yt-dlp", "ffmpeg") if not shutil.which(p)])

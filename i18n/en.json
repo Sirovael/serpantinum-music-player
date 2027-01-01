@@ -1,7 +1,7 @@
 {
   "name": "Music player",
   "title": "Music player and downloader",
-  "description": "Download music and play it. Search YouTube Music and SoundCloud, save songs as audio files in your Music folder, sort them into playlists, and play them offline with synced lyrics, a sound ring, looks and widgets. Searches and downloads go to YouTube and SoundCloud, missing lyrics come from lrclib.net.",
+  "description": "Download music and play it. Search YouTube Music and SoundCloud, save songs as audio files with their lyrics in your Music folder, sort them into playlists, and play them offline with synced lyrics, a sound ring, looks and widgets. Plays from your own Jellyfin server too. Searches and downloads go to YouTube and SoundCloud, missing lyrics come from lrclib.net.",
   "tooltip": "Click to open the music player",
   "tab_search": "Search",
   "tab_songs": "Songs",
@@ -382,7 +382,7 @@
   "opt_loudness": "Same loudness for all songs",
   "opt_playSpeed": "Playing speed",
   "opt_lyricsOnline": "Find lyrics online",
-  "opt_lyricsOnline_more": "Sends title, artist and length of the song that plays to lrclib.net while lyrics are shown",
+  "opt_lyricsOnline_more": "Sends title, artist and length of a song to lrclib.net while its lyrics are shown, and after a download to save them beside the song",
   "opt_lyricsSize": "Size of the lyrics",
   "opt_folder": "Music folder",
   "opt_folder_more": "Where songs are kept. Press Enter to change it.",

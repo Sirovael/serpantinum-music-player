@@ -31,6 +31,7 @@ Item {
         anchors.fill: parent
         visible: root.has
         clip: true
+        interactive: root.clickable     // while the desktop is edited, a drag moves the widget
         layer.enabled: contentHeight > height + 1
         layer.effect: Fade { view: list; room: root.plugin.s(56) }
         model: root.has ? root.lyrics.lines : []

@@ -1,6 +1,8 @@
 # Music player and downloader for Serpantinum
 
-**Download music and play it**, without leaving the shell. Search YouTube Music and SoundCloud, click download, and the song is saved as an audio file in your Music folder. Sort your songs into playlists and play them offline, all in the look of Serpantinum's Material widgets.
+**Download music and play it**, without leaving the shell. Search YouTube Music and SoundCloud, click download, and the song is saved as an audio file in your Music folder. Sort your songs into playlists and play them offline, all in the look of Serpantinum's Material widgets. It also plays from your own Jellyfin server.
+
+> **HUGE thanks to [mus138](https://github.com/mus138)!** The whole Jellyfin support and the Albums page are their work, a gift to everyone who uses this player.
 
 ![The player playing a song, with the sound drawn around the cover](screenshots/playing.png)
 
@@ -9,7 +11,7 @@
 | ![The home page](screenshots/home.png) | ![The player in the colours of another wallpaper](screenshots/colours.png) |
 | Home: your songs, last played and most played | The colours follow your wallpaper |
 | ![Lyrics that follow the song](screenshots/lyrics.png) | ![The settings page with eight looks](screenshots/options.png) |
-| Lyrics that follow the song | 8 looks and 65 settings |
+| Lyrics that follow the song | 8 looks and 68 settings |
 
 <img src="screenshots/mini.png" alt="The mini player under the bar" width="260">
 
@@ -20,6 +22,7 @@ The mini player, under its bar button.
 1. Open the player and go to **Search**. Type a song or an artist, or paste a YouTube link. The results are songs only, no videos; a logo on each one shows whether it is from YouTube or SoundCloud.
 2. Click the download button beside a result. Several songs can download at the same time, and a strip at the top shows how far they are on every page. If one doesn't work, you can try it again from there.
 3. The song appears under **Songs** with its cover. The title and artist are written into the file. From there you can play it, love it or add it to playlists.
+4. Its lyrics are saved beside it as a `.lrc` file, when lrclib.net has them and "Find lyrics online" is on.
 
 - Songs are normal audio files in your Music folder (or another folder you choose), so other players can use them too.
 - They keep the best sound there is online. You can also have them saved as M4A or MP3.
@@ -34,6 +37,8 @@ Only download what you are allowed to.
 - **Playlists** of your downloaded songs, sorted by dragging, with your own picture as the cover. Open a playlist and click its cover to choose one.
 - **Player** in three sizes (mini, normal, large) with pages for home, search, songs, playlists, lyrics and queue, and settings.
 - **Lyrics** that follow the song. Click a line to go there.
+- **Albums**, of your own files and of a Jellyfin server.
+- **Jellyfin**: the songs, covers, lyrics and favorites of your server, next to your own files.
 - **Queue** that you can sort by dragging and save as a playlist, and "play next" on a right click.
 - **Goes on where you stopped**, in the same song and at the same place, also after a restart.
 - **Tidy names**: "(Official Video)" and an artist in front of the title are hidden. The files stay as they are.
@@ -49,11 +54,13 @@ The player uses the shell's own buttons, text fields, seek bar, font and colours
 
 ## Jellyfin
 
+Made by [mus138](https://github.com/mus138).
+
 Enter the server address and an API key (Jellyfin dashboard > API keys) in Settings > Jellyfin. The server's songs then show beside your local files. An **Albums** page appears with a server, or when local files have an album tag or lie in a subfolder, which then counts as an album. Favorites are those of your Jellyfin user, and the heart changes them on the server. With several users on the server, enter yours. The key gives full access to your server and is kept as plain text in the plugin's settings. Searches for lyrics and covers go to that server.
 
 ## Settings
 
-There are 65 settings and 8 ready-made looks. Open them with the cog in the player, or in Settings > Plugins > Music player. Both show the same page.
+There are 68 settings and 8 ready-made looks. Open them with the cog in the player, or in Settings > Plugins > Music player. Both show the same page.
 
 | Section | What you can change |
 | --- | --- |
@@ -66,6 +73,7 @@ There are 65 settings and 8 ready-made looks. Open them with the cog in the play
 | Bar and panel | What the bar button shows and does, panel player, messages for new songs and finished downloads |
 | Sound and lyrics | Bass, treble, loudness, speed, lyrics online, lyrics size |
 | Downloads | Folder, tidy names, file type, number of results, downloads at the same time |
+| Jellyfin | Server address, API key, user name |
 
 ## Keys in the player
 
@@ -104,7 +112,7 @@ serpantinum plugin popup sirovael.music-player player toggle
 serpantinum plugin ipc sirovael.music-player toggle
 ```
 
-Instead of `toggle` the second one also takes `next`, `previous`, `love`, `mute`, `mini`, `status`, `volume 40` (or `volume +5`), `play "part of a name"`, `playlist "a name"`, `sleep 30` (minutes, 0 turns it off), `search "a song"`, `open <page>` (home, search, songs, playlists, playing, settings), `look <name>` (or `look surprise`) and `set <option> <value>`, for example `set accent cover`. The names of all options are in `Options.js`.
+Instead of `toggle` the second one also takes `next`, `previous`, `love`, `mute`, `mini`, `status`, `volume 40` (or `volume +5`), `play "part of a name"`, `playlist "a name"`, `sleep 30` (minutes, 0 turns it off), `search "a song"`, `open <page>` (home, search, songs, playlists, albums, playing, settings), `look <name>` (or `look surprise`) and `set <option> <value>`, for example `set accent cover`. The names of all options are in `Options.js`.
 
 ## Where things are
 
@@ -112,18 +120,20 @@ Instead of `toggle` the second one also takes `next`, `previous`, `love`, `mute`
 - Playlists and their covers, loved songs and play counts: `~/.local/share/serpantinum/plugin-data/sirovael.music-player/`
 - Lyrics: a `.lrc` file with the same name beside the song, lyrics inside the file, or lrclib.net.
 
-Deleting a playlist never deletes its songs. Deleting a song moves the file to the trash.
+Deleting a playlist never deletes its songs. Deleting a song moves the file and the `.lrc` file beside it to the trash.
 
 ## Privacy
 
 - Searches go to YouTube Music and SoundCloud, and downloads to the one that has the song. Covers in the search results are loaded from their image servers.
-- While lyrics are shown for a song that has none of its own, its title, artist and length go to lrclib.net. Turn off "Find lyrics online" to stop that.
+- While lyrics are shown for a song that has none of its own, its title, artist and length go to lrclib.net. The same happens once after a download, to save the lyrics. Turn off "Find lyrics online" to stop both.
+- Jellyfin songs, covers and favorites come from the server you enter in the settings, and only from there. Without one, no Jellyfin server is contacted.
 
 Nothing else leaves the computer.
 
 ## Files
 
 - `player.py` runs in the background, starts when the player is first used, and does the searching, downloading and playing. `Main.qml` talks to it, and the other QML files only show what `Main.qml` knows.
+- `jellyfin.py` asks a Jellyfin server for its songs, covers, lyrics and favorites.
 - `Options.js` lists every option with its default. `Look.qml` turns them into colours, sizes and motion, and every part of the player asks it. `OptionsView.qml` is the settings page. A new option needs a line in `Options.js` and its texts in `i18n/en.json`.
 - `shaders/` holds the drawing that follows the shape of a cover (`outline`), the cut-out covers (`cover`) and the fading edges of lists (`fade`). After a change run `shaders/build.sh`, which needs `qsb` from Qt's shader tools. The compiled files are included, so using the plugin doesn't need it.
 - `Surface.qml` and `Card.qml` hold the opacity, blur and glass rules.

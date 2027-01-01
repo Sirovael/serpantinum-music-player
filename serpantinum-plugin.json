@@ -2,10 +2,11 @@
   "schema": 1,
   "id": "sirovael.music-player",
   "name": "@title",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "@description",
   "authors": [
-    "Sirovael"
+    "Sirovael",
+    "mus138"
   ],
   "license": "MIT",
   "homepage": "https://github.com/Sirovael/serpantinum-music-player",
@@ -17,6 +18,7 @@
     "youtube",
     "playlist",
     "lyrics",
+    "jellyfin",
     "visualizer"
   ],
   "serpantinum": ">=2.8.3",
