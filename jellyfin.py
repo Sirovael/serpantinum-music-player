@@ -13,6 +13,7 @@ class Jellyfin:
         self.file = cache / "jellyfin.json"
         self.url = self.key = self.name = ""
         self.user = ""      # id of the user whose favorites are shown
+        self.users = []     # the names of all users on the server
         self.items = {}     # path: song, as the server last listed it
 
     @property
@@ -27,6 +28,8 @@ class Jellyfin:
         name = str(name or "").strip()
         if (url, key, name) == (self.url, self.key, self.name):
             return False
+        if (url, key) != (self.url, self.key):
+            self.users = []
         self.url, self.key, self.name, self.user = url, key, name, ""
         try:
             kept = json.loads(self.file.read_text())
@@ -83,11 +86,12 @@ class Jellyfin:
         return found
 
     def find_user(self):
-        """The user named in the settings, or the only one there is. Blocking."""
+        """The only user there is, or the one chosen in the settings. Blocking."""
         users = json.loads(self.read("/Users"))
-        if self.name:
-            return next((u["Id"] for u in users if u.get("Name", "").casefold() == self.name.casefold()), "")
-        return users[0]["Id"] if len(users) == 1 else ""
+        self.users = [u.get("Name", "") for u in users]
+        if len(users) == 1:
+            return users[0]["Id"]
+        return next((u["Id"] for u in users if self.name and u.get("Name", "").casefold() == self.name.casefold()), "")
 
     def favorite(self, path, value):
         """Blocking."""

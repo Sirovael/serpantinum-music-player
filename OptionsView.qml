@@ -287,8 +287,10 @@ Column {
             required property int index
             readonly property var option: modelData
             readonly property var value: root.look.all[option.key]
-            readonly property bool below: option.type === "pick" || option.type === "colour" || option.type === "shape" || option.type === "text"
-            readonly property bool wanted: Options.shown(option, root.look.all)
+            readonly property bool below: option.type === "pick" || option.type === "colour" || option.type === "shape" || option.type === "text" || option.type === "user"
+            readonly property bool wanted: option.key === "jellyfinUser" ? root.main.jellyfinUsers.length > 1
+                : option.key === "jellyfinUrl" || option.key === "jellyfinKey" ? !root.main.ownServer
+                : Options.shown(option, root.look.all)
             readonly property string hint: root.say("opt_" + option.key + "_more")
             function set(next) { root.look.set(option.key, next); }
 
@@ -345,7 +347,7 @@ Column {
                     width: parent.width
                     active: row.below
                     visible: active
-                    sourceComponent: row.option.type === "colour" ? colours : row.option.type === "shape" ? shapes : row.option.type === "text" ? line : picks
+                    sourceComponent: row.option.type === "colour" ? colours : row.option.type === "shape" ? shapes : row.option.type === "text" ? line : row.option.type === "user" ? users : picks
                 }
             }
 
@@ -403,6 +405,23 @@ Column {
                             plugin: root.plugin
                             on: row.value === modelData
                             text: root.say("opt_" + row.option.key + "_" + modelData)
+                            onClicked: row.set(modelData)
+                        }
+                    }
+                }
+            }
+
+            Component {
+                id: users
+                Flow {
+                    spacing: root.plugin.s(7)
+                    Repeater {
+                        model: root.main.jellyfinUsers
+                        Chip {
+                            required property string modelData
+                            plugin: root.plugin
+                            on: String(row.value).toLowerCase() === modelData.toLowerCase()
+                            text: modelData
                             onClicked: row.set(modelData)
                         }
                     }
@@ -512,7 +531,7 @@ Column {
 
     WideButton {
         owner: root.plugin
-        visible: root.section !== "looks"
+        visible: root.section !== "looks" && !(root.section === "jellyfin" && root.main.ownServer)
         icon: Icons.undo
         text: root.say("reset_section")
         onClicked: root.look.reset(root.section)

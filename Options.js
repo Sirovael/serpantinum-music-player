@@ -89,7 +89,7 @@ const sections = [
     { id: "jellyfin", icon: 0xF048B, options: [
         { key: "jellyfinUrl", type: "text", initial: "" },
         { key: "jellyfinKey", type: "text", initial: "" },
-        { key: "jellyfinUser", type: "text", initial: "" }
+        { key: "jellyfinUser", type: "user", initial: "" }
     ] }
 ];
 

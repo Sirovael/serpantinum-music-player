@@ -23,6 +23,9 @@ PluginMain {
     property var albumProblems: ({})
     property var albumsWanted: ({}) // asked for, and no answer yet
     property var server: ({ "state": "", "step": "", "progress": 0, "running": false, "lan": false, "old": false, "problem": "", "url": "", "address": "", "user": "", "password": "" })
+    property var jellyfinUsers: []      // the names on the server; there is only something to choose with several
+    // the server in use is the one that the player set up, so its address and key are nobody's business
+    readonly property bool ownServer: server.state === "ready" && look.all.jellyfinUrl === server.url
     property var downloads: ({})
     property int batchDone: 0       // saved since the last time nothing was downloading
     property string _savedTitle: ""
@@ -285,6 +288,11 @@ PluginMain {
             });
             break;
         }
+        case "jellyfin":
+            // it answered, or the settings changed: what was wrong before is over
+            jellyfinUsers = e.users;
+            if (["jellyfin", "jellyfin_auth", "jellyfin_user", "jellyfin_love"].some(kind => notice === problemText(kind))) notice = "";
+            break;
         case "notice":
             notice = e.kind === "trash" ? plugin.t("err_trash", "Couldn't move the song to the trash") : problemText(e.kind);
             break;
@@ -314,7 +322,7 @@ PluginMain {
         const known = {
             "jellyfin": plugin.t("err_jellyfin", "Can't reach the Jellyfin server"),
             "jellyfin_auth": plugin.t("err_jellyfin_auth", "Jellyfin refused the API key"),
-            "jellyfin_user": plugin.t("err_jellyfin_user", "Set your Jellyfin user name to see your favorites"),
+            "jellyfin_user": plugin.t("err_jellyfin_user", "Your Jellyfin has several users. Pick yours in Settings > Jellyfin to see your favorites."),
             "jellyfin_love": plugin.t("err_jellyfin_love", "Couldn't change the favorite on Jellyfin"),
             "blocked": plugin.t("err_blocked", "YouTube wants to check you're not a robot. Wait a while and try again."),
             "offline": plugin.t("err_offline", "No internet connection"),

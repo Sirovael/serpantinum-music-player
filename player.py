@@ -312,6 +312,8 @@ class Library:
     async def config(self, values):
         self.online = bool(values.get("online", True))
         moved = self.jellyfin.configure(values.get("jellyfinUrl"), values.get("jellyfinKey"), values.get("jellyfinUser"))
+        if moved:
+            say("jellyfin", users=self.jellyfin.users)
         wanted = bool(values.get("tidyNames", True))
         changed, self.tidy = moved or wanted != self.tidy, wanted
         if moved:       # before anything waits, so a first "play" already finds these songs
@@ -356,6 +358,7 @@ class Library:
             for path, value in self.loved_meanwhile.items():
                 if path in found and "favorite" in found[path]:
                     found[path]["favorite"] = value
+            say("jellyfin", users=server.users)
             if found and not server.user:
                 say("notice", kind="jellyfin_user")
             server.items = found

@@ -66,7 +66,7 @@ Made by [mus138](https://github.com/mus138).
 - Hold the bin to remove the program, its data and the service. Your music stays. Do that before you uninstall the plugin; otherwise the files stay in the plugin's data folder, and the service no longer starts.
 - It needs systemd and a 64-bit PC or ARM computer with glibc.
 
-**You have one:** Enter the server address and an API key (Jellyfin dashboard > API keys) in Settings > Jellyfin. The server's songs then show beside your local files. An **Albums** page appears with a server, or when local files have an album tag or lie in a subfolder, which then counts as an album. Favorites are those of your Jellyfin user, and the heart changes them on the server. With several users on the server, enter yours. The key gives full access to your server and is kept as plain text in the plugin's settings. Searches for lyrics and covers go to that server.
+**You have one:** Enter the server address and an API key (Jellyfin dashboard > API keys) in Settings > Jellyfin. The server's songs then show beside your local files. An **Albums** page appears with a server, or when local files have an album tag or lie in a subfolder, which then counts as an album. Favorites are those of your Jellyfin user, and the heart changes them on the server. With several users on the server, the settings show their names, and you pick yours. The key gives full access to your server and is kept as plain text in the plugin's settings. Searches for lyrics and covers go to that server.
 
 ## Settings
 
@@ -83,7 +83,7 @@ There are 68 settings and 8 ready-made looks. Open them with the cog in the play
 | Bar and panel | What the bar button shows and does, panel player, messages for new songs and finished downloads |
 | Sound and lyrics | Bass, treble, loudness, speed, lyrics online, lyrics size |
 | Downloads | Folder, tidy names, file type, number of results, downloads at the same time |
-| Jellyfin | Server address, API key, user name |
+| Jellyfin | Server address, API key, whose favorites (only with several users) |
 
 ## Keys in the player
 
