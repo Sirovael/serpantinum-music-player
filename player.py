@@ -34,6 +34,8 @@ MPRIS = ("/usr/lib/mpv-mpris/mpris.so", "/usr/lib/mpv/scripts/mpris.so", "/etc/m
 LYRICS = "https://lrclib.net/api/"
 SONGS = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false"
 ONLY_SONGS = "EgWKAQIIAWoKEAkQBRADEAoQEA=="     # the "Songs" filter of YouTube Music
+ONLY_ALBUMS = "EgWKAQIYAWoKEAkQBRADEAoQEA=="    # and its "Albums" filter
+ALBUM = re.compile(r"OLAK5uy_[\w-]{20,60}")      # the songs of an album, as a playlist
 ID = re.compile(r"[\w-]{11}|sc:\d+")            # of a song on YouTube, or on SoundCloud
 PLAYLIST = re.compile(r"youtube\.com/playlist\?\S*?\blist=([\w-]{10,})")
 LINK = re.compile(r"(?:youtube\.com/\S*?[?&]v=|youtube\.com/shorts/|youtu\.be/)([\w-]{11})")
@@ -636,6 +638,10 @@ class Downloads:
         self.at_once = 2
         self.gate = asyncio.Semaphore(self.at_once)
         self.sets = {}      # playlist: the ids of a YouTube playlist that goes into it, in order
+        self.albums = {}    # id of an album: its name, artist, year and, once asked for, songs
+        self.parts = {}     # id of a song: the album that it is downloaded for
+        self.looking = set()    # every yt-dlp that reads the songs of an album
+        self.asked = None   # the last search for albums
         self.results = 20
         self.online = True
         self.format = "best"
@@ -658,6 +664,8 @@ class Downloads:
 
     def disconnect(self):
         """The network permission is gone: end every search and download that still uses it."""
+        for proc in self.looking:
+            stop(proc)
         if self.finding:
             stop(self.finding)
             self.finding = None
@@ -677,7 +685,7 @@ class Downloads:
         say("recent", items=self.recent)
 
     async def search(self, query):
-        self.query = query
+        self.query, self.asked = query, None
         stop(self.finding)
         if not self.online or not shutil.which("yt-dlp"):
             say("results", query=query, items=[], problem="yt-dlp" if self.online else "network")
@@ -707,15 +715,118 @@ class Downloads:
             say("results", query=query, items=[], problem=problem(err.decode("utf-8", "replace")))
             return
         items = []
+        for entry in self.playable(entries):
+            title, artist = split_name(entry.get("title"), entry.get("channel") or entry.get("uploader"))
+            items.append({"id": entry["id"], "title": title, "artist": artist, "seconds": round(entry["duration"]),
+                          "cover": f"https://i.ytimg.com/vi/{entry['id']}/mqdefault.jpg"})
+        say("results", query=query, items=items, problem="", list=str(found.get("title") or "") if whole else "")
+
+    @staticmethod
+    def playable(entries):
+        """Each song once. Channels, live streams and private videos have no length."""
+        known = set()
         for entry in entries:
             id_ = str(entry.get("id") or "")
-            # channels and live streams have no length
-            if not re.fullmatch(r"[\w-]{11}", id_) or not entry.get("duration") or any(i["id"] == id_ for i in items):
-                continue
-            title, artist = split_name(entry.get("title"), entry.get("channel") or entry.get("uploader"))
-            items.append({"id": id_, "title": title, "artist": artist, "seconds": round(entry["duration"]),
-                          "cover": f"https://i.ytimg.com/vi/{id_}/mqdefault.jpg"})
-        say("results", query=query, items=items, problem="", list=str(found.get("title") or "") if whole else "")
+            if re.fullmatch(r"[\w-]{11}", id_) and entry.get("duration") and id_ not in known:
+                known.add(id_)
+                yield entry
+
+    async def search_albums(self, query):
+        """Albums of YouTube Music. SoundCloud can't be asked for them."""
+        mine = self.asked = object()
+        self.query = query
+        stop(self.finding)
+        self.finding = None
+        items, wrong = [], ""
+        if self.online:
+            try:
+                items = (await asyncio.to_thread(self.youtube_albums, query))[:self.results]
+            except urllib.error.HTTPError as error:
+                wrong = problem(str(error))
+            except OSError:
+                wrong = "offline"
+            except ValueError:
+                wrong = "failed"
+        if self.asked is not mine:
+            return
+        if not self.online:     # also when it was taken away in between
+            items, wrong = [], "network"
+        for item in items:
+            self.albums.setdefault(item["id"], {"songs": []}).update(name=item["title"], artist=item["artist"], year=item["year"])
+        say("results", query=query, items=items, problem=wrong, list="", albums=True)
+        if items:
+            self.remember(query)
+
+    async def open_album(self, cmd):
+        """Tell the songs of an album. Returns them too."""
+        id_ = str(cmd["id"])
+        album = self.albums.setdefault(id_, {"songs": []})
+        album.update(name=str(cmd["title"]), artist=str(cmd["artist"]), year=str(cmd.get("year", "")))
+        wrong = "" if album["songs"] else await self.read_album(id_, album)
+        say("album", id=id_, items=album["songs"], problem=wrong)
+        return album["songs"]
+
+    async def read_album(self, id_, album):
+        """Ask YouTube for the songs of an album. Returns what went wrong."""
+        if not self.online:
+            return "network"
+        if not ALBUM.fullmatch(id_):
+            return "failed"
+        if not shutil.which("yt-dlp"):
+            return "yt-dlp"
+        proc = await asyncio.create_subprocess_exec(
+            "yt-dlp", "--ignore-config", "--flat-playlist", "--no-warnings", "--playlist-end", "200", "-J", "--", "https://www.youtube.com/playlist?list=" + id_,
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, start_new_session=True)
+        self.looking.add(proc)
+        if not self.online:     # taken away while yt-dlp was starting
+            stop(proc)
+        out, err = await proc.communicate()
+        self.looking.discard(proc)
+        if not self.online:
+            return "network"
+        try:
+            entries = json.loads(out).get("entries") or []
+        except (ValueError, AttributeError):
+            return problem(err.decode("utf-8", "replace"))
+        # the titles of an album are right as they are, also with a dash in them
+        album["songs"] = [{
+            "id": entry["id"], "title": entry.get("title") or "?",
+            "artist": re.sub(r"\s*-\s*Topic$", "", entry.get("channel") or entry.get("uploader") or "") or album["artist"],
+            "seconds": round(entry["duration"]), "cover": f"https://i.ytimg.com/vi/{entry['id']}/mqdefault.jpg"} for entry in self.playable(entries)]
+        return "" if album["songs"] else "unavailable"
+
+    def part(self, album_id, id_):
+        """Remember that a song is downloaded for that album."""
+        album = self.albums.get(album_id, {"songs": []})
+        place = next((n for n, song in enumerate(album["songs"], 1) if song["id"] == id_), 0)
+        if place:
+            self.parts[id_] = {"album": album["name"], "artist": album["artist"], "year": album["year"], "track": place, "of": len(album["songs"])}
+
+    async def start_album(self, cmd):
+        """Download every song of an album that isn't there yet."""
+        joined = False
+        for song in await self.open_album(cmd):
+            path = self.library.ids.get(song["id"])
+            self.part(str(cmd["id"]), song["id"])
+            if path in self.library.songs:
+                joined = self.join(path, self.parts.pop(song["id"])) or joined
+            else:
+                self.start(song["id"], song["title"], song["artist"])
+        if joined:
+            await self.library.scan()
+
+    def join(self, path, about):
+        """A song that was downloaded alone before goes on its album too. The file stays where it is."""
+        if self.library.songs[path].get("albumArtist") or not importlib.util.find_spec("mutagen"):
+            return False
+        try:
+            before = os.stat(path)
+            self.tag(path, about=about)
+            os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))     # it isn't new
+        except OSError:
+            return False
+        self.library.seen.pop(path, None)
+        return True
 
     async def search_songs(self, query, proc):
         """Songs from YouTube Music and, through the yt-dlp that is already running, from SoundCloud, in turns."""
@@ -743,14 +854,35 @@ class Downloads:
             self.remember(query)
 
     @staticmethod
-    def youtube(query):
-        """What YouTube Music has as a song, so no videos. yt-dlp can search there too, but tells no artist and no length."""
+    def ask_music(query, only):
+        """What the search of YouTube Music answers, with one of its filters."""
         body = {"context": {"client": {"clientName": "WEB_REMIX", "clientVersion": "1.20241111.01.00", "hl": "en"}},
-                "query": query, "params": ONLY_SONGS}
+                "query": query, "params": only}
         ask = urllib.request.Request(SONGS, json.dumps(body).encode(), {
             "Content-Type": "application/json", "User-Agent": "Mozilla/5.0", "Origin": "https://music.youtube.com"})
         with urllib.request.urlopen(ask, timeout=12) as got:
-            found = json.loads(got.read(1 << 23))
+            return json.loads(got.read(1 << 23))
+
+    @staticmethod
+    def youtube_albums(query):
+        items = []
+        for entry in every(Downloads.ask_music(query, ONLY_ALBUMS), "musicResponsiveListItemRenderer"):
+            id_ = next((i for i in every(entry, "playlistId") if ALBUM.fullmatch(str(i))), "")
+            # the name, then "Album • artist • 2001"
+            texts = ["".join(str(run.get("text", "")) for run in runs) for runs in every(entry.get("flexColumns"), "runs")]
+            about = texts[1].split(" • ") if len(texts) > 1 else []
+            if not id_ or len(about) < 2 or about[0] == "Single" or any(i["id"] == id_ for i in items):
+                continue
+            year = about.pop() if re.fullmatch(r"\d{4}", about[-1]) else ""
+            covers = [c.get("url", "") for some in every(entry.get("thumbnail"), "thumbnails") for c in some]
+            items.append({"id": id_, "title": texts[0], "artist": " • ".join(about[1:]), "year": year, "kind": about[0],
+                          "cover": re.sub(r"=w\d+-h\d+", "=w300-h300", covers[-1]) if covers else ""})
+        return items
+
+    @staticmethod
+    def youtube(query):
+        """What YouTube Music has as a song, so no videos. yt-dlp can search there too, but tells no artist and no length."""
+        found = Downloads.ask_music(query, ONLY_SONGS)
         items = []
         for entry in every(found, "musicResponsiveListItemRenderer"):
             id_ = str((entry.get("playlistItemData") or {}).get("videoId") or "")
@@ -866,18 +998,25 @@ class Downloads:
             # video pictures are wide: keep the square in the middle
             await run("ffmpeg", "-v", "error", "-nostdin", "-y", "-i", "file:" + str(picture), "-frames:v", "1", "-vf",
                       "crop='min(iw,ih)':'min(iw,ih)',scale='min(600,iw)':-2", "-q:v", "3", "file:" + str(cover))
+        about = self.parts.get(id_)
         if importlib.util.find_spec("mutagen"):
-            self.tag(song, title, artist, cover.read_bytes() if cover.exists() else b"")
-        self.library.music.mkdir(parents=True, exist_ok=True)
-        name = file_name(f"{artist} - {title}" if artist else title)
-        target = self.library.music / (name + song.suffix)
+            self.tag(song, title, artist, cover.read_bytes() if cover.exists() else b"", about)
+        elif about:
+            song = await self.mark(song, title, artist, about)
+        place, name = self.library.music, file_name(f"{artist} - {title}" if artist else title)
+        if about:       # an album has a folder of its own
+            place = place / file_name(f"{about['artist']} - {about['album']}"[:80])
+            name = file_name(f"{about['track']:02} {title}")
+        place.mkdir(parents=True, exist_ok=True)
+        target = place / (name + song.suffix)
         count = 2
         while target.exists():
-            target = self.library.music / f"{name} ({count}){song.suffix}"
+            target = place / f"{name} ({count}){song.suffix}"
             count += 1
         if cover.exists():
             shutil.copyfile(cover, self.library.cover_file(str(target)))
         shutil.move(song, target)
+        self.parts.pop(id_, None)
         self.library.ids[id_] = str(target)
         write_json(self.library.ids_file, self.library.ids)
         await self.library.scan()
@@ -886,28 +1025,53 @@ class Downloads:
         spawn(self.lyrics.keep(str(target)))
 
     @staticmethod
-    def tag(song, title, artist, cover):
-        """Write the tidy names and the cover into the file, so other players show them too."""
+    async def mark(song, title, artist, about):
+        """Write the names with ffmpeg, for an album when mutagen is missing."""
+        names = {"title": title, "artist": artist, "album": about["album"], "album_artist": about["artist"],
+                 "track": f"{about['track']}/{about['of']}", "date": about["year"]}
+        marked = song.with_name("marked" + song.suffix)
+        code, _, _ = await run("ffmpeg", "-v", "error", "-nostdin", "-y", "-i", "file:" + str(song), "-map", "0:a", "-c", "copy",
+                               *(part for key, value in names.items() for to in ("-metadata", "-metadata:s:a:0") for part in (to, f"{key}={value}")), "file:" + str(marked))
+        return marked if code == 0 else song
+
+    @staticmethod
+    def tag(song, title="", artist="", cover=b"", about=None):
+        """Write the tidy names, the cover and the album into the file, so other players show them too. What is empty stays as it is."""
         import mutagen
         from mutagen.flac import Picture
-        from mutagen.id3 import APIC, TIT2, TPE1
+        from mutagen.id3 import APIC, TALB, TDRC, TIT2, TPE1, TPE2, TRCK
         from mutagen.mp3 import MP3
         from mutagen.mp4 import MP4, MP4Cover
         try:
             tags = mutagen.File(song)
             if isinstance(tags, MP4):
-                tags["\xa9nam"], tags["\xa9ART"] = [title], [artist]
+                if title:
+                    tags["\xa9nam"], tags["\xa9ART"] = [title], [artist]
+                if about:
+                    tags["\xa9alb"], tags["aART"], tags["trkn"] = [about["album"]], [about["artist"]], [(about["track"], about["of"])]
+                    if about["year"]:
+                        tags["\xa9day"] = [about["year"]]
                 if cover:
                     tags["covr"] = [MP4Cover(cover, MP4Cover.FORMAT_JPEG)]
             elif isinstance(tags, MP3):
                 if tags.tags is None:
                     tags.add_tags()
-                tags.tags.add(TIT2(encoding=3, text=[title]))
-                tags.tags.add(TPE1(encoding=3, text=[artist]))
+                if title:
+                    tags.tags.add(TIT2(encoding=3, text=[title]))
+                    tags.tags.add(TPE1(encoding=3, text=[artist]))
+                if about:
+                    for kind, value in ((TALB, about["album"]), (TPE2, about["artist"]), (TRCK, f"{about['track']}/{about['of']}"), (TDRC, about["year"])):
+                        if value:
+                            tags.tags.add(kind(encoding=3, text=[value]))
                 if cover:
                     tags.tags.add(APIC(encoding=3, mime="image/jpeg", type=3, desc="", data=cover))
             else:
-                tags["title"], tags["artist"] = [title], [artist]
+                if title:
+                    tags["title"], tags["artist"] = [title], [artist]
+                if about:
+                    tags["album"], tags["albumartist"], tags["tracknumber"] = [about["album"]], [about["artist"]], [str(about["track"])]
+                    if about["year"]:
+                        tags["date"] = [about["year"]]
                 if cover:
                     picture = Picture()
                     picture.type, picture.mime, picture.data = 3, "image/jpeg", cover
@@ -919,6 +1083,7 @@ class Downloads:
     def cancel(self, id_):
         if id_ in self.running:
             stop(self.running.pop(id_))
+            self.parts.pop(id_, None)
             say("download", id=id_, state="cancelled")
 
     def cancel_all(self):
@@ -926,8 +1091,7 @@ class Downloads:
             self.cancel(id_)
 
     def close(self):
-        stop(self.finding)
-        for proc in self.running.values():
+        for proc in (self.finding, *self.looking, *self.running.values()):
             stop(proc)
 
 
@@ -1361,8 +1525,14 @@ async def handle(cmd, library, downloads, player, lyrics):
     if name == "scan":
         await asyncio.gather(library.scan(), library.sync())
     elif name == "search":
-        await downloads.search(str(cmd["query"]))
+        await (downloads.search_albums if cmd.get("albums") else downloads.search)(str(cmd["query"]))
+    elif name == "album":
+        await downloads.open_album(cmd)
+    elif name == "download-album":
+        await downloads.start_album(cmd)
     elif name == "download":
+        if cmd.get("album"):
+            downloads.part(cmd["album"], cmd["id"])
         downloads.start(cmd["id"], cmd["title"], cmd["artist"])
     elif name == "cancel":
         downloads.cancel(cmd["id"])

@@ -24,6 +24,8 @@ The mini player, under its bar button.
 3. The song appears under **Songs** with its cover. The title and artist are written into the file. From there you can play it, love it or add it to playlists.
 4. Its lyrics are saved beside it as a `.lrc` file, when lrclib.net has them and "Find lyrics online" is on.
 
+**Whole albums:** choose **Albums** beside the search field. The search then finds only albums, on YouTube Music. The button beside one downloads all its songs; a click on it shows them, so you can also take single ones. An album gets a folder of its own, `Artist - Album`, with numbered songs, and shows up on the **Albums** page. A song of it that you already have is not downloaded again. Singles are left out.
+
 - Songs are normal audio files in your Music folder (or another folder you choose), so other players can use them too.
 - They keep the best sound there is online. You can also have them saved as M4A or MP3.
 - Songs you already have in that folder show up as well.
@@ -33,7 +35,7 @@ Only download what you are allowed to.
 
 ## What it has
 
-- **Search and downloads** from YouTube Music and SoundCloud, with `yt-dlp`. SoundCloud songs that only paying listeners can hear in full are left out.
+- **Search and downloads** from YouTube Music and SoundCloud, with `yt-dlp`, and a search for whole albums. SoundCloud songs that only paying listeners can hear in full are left out.
 - **Playlists** of your downloaded songs, sorted by dragging, with your own picture as the cover. Open a playlist and click its cover to choose one.
 - **Player** in three sizes (mini, normal, large) with pages for home, search, songs, playlists, lyrics and queue, and settings.
 - **Lyrics** that follow the song. Click a line to go there.
@@ -112,7 +114,7 @@ serpantinum plugin popup sirovael.music-player player toggle
 serpantinum plugin ipc sirovael.music-player toggle
 ```
 
-Instead of `toggle` the second one also takes `next`, `previous`, `love`, `mute`, `mini`, `status`, `volume 40` (or `volume +5`), `play "part of a name"`, `playlist "a name"`, `sleep 30` (minutes, 0 turns it off), `search "a song"`, `open <page>` (home, search, songs, playlists, albums, playing, settings), `look <name>` (or `look surprise`) and `set <option> <value>`, for example `set accent cover`. The names of all options are in `Options.js`.
+Instead of `toggle` the second one also takes `next`, `previous`, `love`, `mute`, `mini`, `status`, `volume 40` (or `volume +5`), `play "part of a name"`, `playlist "a name"`, `sleep 30` (minutes, 0 turns it off), `search "a song"`, `albums "an album"`, `open <page>` (home, search, songs, playlists, albums, playing, settings), `look <name>` (or `look surprise`) and `set <option> <value>`, for example `set accent cover`. The names of all options are in `Options.js`.
 
 ## Where things are
 

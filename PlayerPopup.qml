@@ -208,6 +208,7 @@ Popup {
                 if (coverPicker.item && coverPicker.item.opened) coverPicker.item.close();
                 else if (songMenu.open) songMenu.song = null;
                 else if (picker.song) picker.song = null;
+                else if (tab === 1 && search.goBack()) return true;
                 else if (tab === 3 && lists.goBack()) return true;
                 else if (tab === 6 && albums.goBack()) return true;
                 else return false;

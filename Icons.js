@@ -1,6 +1,7 @@
 .pragma library
 
 const add = String.fromCodePoint(0xF0415);
+const album = String.fromCodePoint(0xF0025);
 const alert = String.fromCodePoint(0xF0028);
 const back = String.fromCodePoint(0xF004D);
 const check = String.fromCodePoint(0xF012C);

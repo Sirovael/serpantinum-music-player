@@ -16,6 +16,12 @@ PluginMain {
     property bool searching: false
     property string searchProblem: ""
     property string listName: ""    // of the YouTube playlist that `results` shows
+    property bool forAlbums: false  // the search looks for albums, and `albums` shows what it found
+    property var albums: []
+    property var album: null        // the one that is opened on the search page
+    property var albumSongs: ({})   // id of an album: its songs, from the first time they were asked for
+    property var albumProblems: ({})
+    property var albumsWanted: ({}) // asked for, and no answer yet
     property var downloads: ({})
     property int batchDone: 0       // saved since the last time nothing was downloading
     property string _savedTitle: ""
@@ -60,11 +66,6 @@ PluginMain {
     readonly property var byId: {
         const map = {};
         for (const song of songs) if (song.id) map[song.id] = song;
-        return map;
-    }
-    readonly property var foundById: {
-        const map = {};
-        for (const item of results) map[item.id] = item;
         return map;
     }
     readonly property var current: byPath[path] || null
@@ -134,6 +135,7 @@ PluginMain {
                 root.searching = false;
                 root.readTotal = 0;
                 root.downloads = ({});
+                root.albumsWanted = ({});
                 root.batchDone = 0;
                 root.notice = !root.runs ? plugin.t("err_exec", "Allow this plugin to run commands in Settings > Plugins")
                     : code === -1 ? plugin.t("err_missing", "{program} isn't installed").replace("{program}", "python3")
@@ -209,10 +211,17 @@ PluginMain {
             if (_fresh("playlists", line)) playlists = e.playlists;
             break;
         case "results":
+            if ((e.albums === true) !== forAlbums) break;       // the other kind was chosen since then
             searching = false;
             searchProblem = e.problem;
-            results = e.items;
+            if (forAlbums) albums = e.items;
+            else results = e.items;
             listName = e.list || "";
+            break;
+        case "album":
+            albumsWanted = _with(albumsWanted, e.id, undefined);
+            albumProblems = _with(albumProblems, e.id, e.problem || undefined);
+            if (e.items.length > 0) albumSongs = _with(albumSongs, e.id, e.items);
             break;
         case "recent":
             recentSearches = e.items;
@@ -333,19 +342,57 @@ PluginMain {
 
     function refresh() { send("scan"); }
 
-    function search(text) {
+    function search(text, whole) {
         const wanted = text.trim();
         if (wanted === "") return;
+        forAlbums = whole === true && !/youtube\.com|youtu\.be/.test(wanted);      // a link says itself what it is
         query = wanted;
         results = [];
+        albums = [];
+        album = null;
         listName = "";
         searchProblem = online ? "" : "network";
         searching = online;
         if (!online) return;
-        send("search", { "query": wanted });
+        send("search", { "query": wanted, "albums": forAlbums });
+    }
+    // Songs or albums: what was searched for is searched again as the other kind
+    function searchKind(whole) {
+        if (forAlbums === whole) return;
+        forAlbums = whole;
+        album = null;
+        searchProblem = "";
+        if (query !== "") search(query, whole);
     }
 
-    function download(item) { send("download", { "id": item.id, "title": item.title, "artist": item.artist }); }
+    function download(item, from) { send("download", { "id": item.id, "title": item.title, "artist": item.artist, "album": from ? from.id : "" }); }
+
+    function _with(map, key, value) {
+        const next = Object.assign({}, map);
+        if (value === undefined) delete next[key];
+        else next[key] = value;
+        return next;
+    }
+    function _askAlbum(what, item) {
+        albumsWanted = _with(albumsWanted, item.id, true);
+        albumProblems = _with(albumProblems, item.id, undefined);
+        send(what, { "id": item.id, "title": item.title, "artist": item.artist, "year": item.year });
+    }
+    function openAlbum(item) {
+        album = item;
+        if (!albumSongs[item.id]) _askAlbum("album", item);
+    }
+    function downloadAlbum(item) { _askAlbum("download-album", item); }
+    function cancelAlbum(item) { for (const song of albumSongs[item.id] || []) if (downloads[song.id]) cancel(song.id); }
+    // How far an album is: its songs, how many are saved, whether some are on their way, and both together from 0 to 1
+    function albumState(id) {
+        const list = albumSongs[id] || [];
+        const jobs = list.map(song => downloads[song.id]).filter(job => job && job.state !== "error");
+        const have = list.filter(song => byId[song.id]).length;
+        const moving = jobs.reduce((sum, job) => sum + job.progress / 100, 0);
+        return { "count": list.length, "have": have, "busy": jobs.length > 0, "level": list.length > 0 ? Math.min(1, (have + moving) / list.length) : 0 };
+    }
+
     // Every song of the YouTube playlist, into a playlist of the same name
     function downloadAll() { send("download-all", { "name": listName, "items": results.map(item => ({ "id": item.id, "title": item.title, "artist": item.artist })) }); }
     function retryFailed() { for (const job of failedJobs) download(job); }
@@ -489,6 +536,10 @@ PluginMain {
         function search(text) {
             root.tab = 1;
             root.search(String(text));
+        }
+        function albums(text) {
+            root.tab = 1;
+            root.search(String(text), true);
         }
         function open(page) { root.openTab(String(page)); }
         function play(text): string {
