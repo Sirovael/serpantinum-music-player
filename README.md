@@ -11,7 +11,7 @@
 | ![The home page](screenshots/home.png) | ![The player in the colours of another wallpaper](screenshots/colours.png) |
 | Home: your songs, last played and most played | The colours follow your wallpaper |
 | ![Lyrics that follow the song](screenshots/lyrics.png) | ![The settings page with eight looks](screenshots/options.png) |
-| Lyrics that follow the song | 8 looks and 68 settings |
+| Lyrics that follow the song | 8 looks and 70 settings |
 
 <img src="screenshots/mini.png" alt="The mini player under the bar" width="260">
 
@@ -70,7 +70,9 @@ Made by [mus138](https://github.com/mus138).
 
 ## Settings
 
-There are 68 settings and 8 ready-made looks. Open them with the cog in the player, or in Settings > Plugins > Music player. Both show the same page.
+The bar button has two styles under **Bar and panel**: the classic one, and a media strip with the time and previous, play and next.
+
+There are 70 settings and 8 ready-made looks. Open them with the cog in the player, or in Settings > Plugins > Music player. Both show the same page.
 
 | Section | What you can change |
 | --- | --- |

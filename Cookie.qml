@@ -49,8 +49,8 @@ Item {
                     const points = [];
                     for (let i = 0; i <= 160; i++) {
                         const angle = i / 160 * Math.PI * 2;
-                        const old = (1 + root.from[1] * Math.cos(root.from[0] * angle)) / (1 + root.from[1]);
-                        const now = (1 + root.to[1] * Math.cos(root.to[0] * angle)) / (1 + root.to[1]);
+                        const old = (1 + root.from[1] * Math.cos(root.from[0] * angle)) / (1 + Math.abs(root.from[1]));
+                        const now = (1 + root.to[1] * Math.cos(root.to[0] * angle)) / (1 + Math.abs(root.to[1]));
                         const radius = size * (old + (now - old) * root.part);
                         points.push(Qt.point(root.width / 2 + Math.cos(angle) * radius, root.height / 2 + Math.sin(angle) * radius));
                     }

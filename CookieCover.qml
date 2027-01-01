@@ -20,7 +20,7 @@ Item {
     readonly property bool ready: source !== "" && picture.status === Image.Ready
 
     property real angle: 0
-    readonly property real turn: tile ? 0 : angle + spin
+    readonly property real turn: tile || form[1] < 0 ? 0 : angle + spin       // the straight square stays straight
     readonly property alias cookie: shape
     readonly property real corner: Math.min(width / 2, Math.max(look.radius, width * 0.07))
 
