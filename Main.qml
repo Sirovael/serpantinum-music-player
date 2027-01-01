@@ -22,6 +22,7 @@ PluginMain {
     property var albumSongs: ({})   // id of an album: its songs, from the first time they were asked for
     property var albumProblems: ({})
     property var albumsWanted: ({}) // asked for, and no answer yet
+    property var server: ({ "state": "", "step": "", "progress": 0, "running": false, "lan": false, "old": false, "problem": "", "url": "", "address": "", "user": "", "password": "" })
     property var downloads: ({})
     property int batchDone: 0       // saved since the last time nothing was downloading
     property string _savedTitle: ""
@@ -218,6 +219,19 @@ PluginMain {
             else results = e.items;
             listName = e.list || "";
             break;
+        case "server":
+            server = e;
+            // the player uses the server as soon as it runs, and forgets it with it
+            if (e.connect === true) {
+                look.set("jellyfinUrl", e.url);
+                look.set("jellyfinKey", e.key);
+                look.set("jellyfinUser", "");
+                look.save();
+            } else if (e.connect === false) {
+                look.reset("jellyfin");
+                look.save();
+            }
+            break;
         case "album":
             albumsWanted = _with(albumsWanted, e.id, undefined);
             albumProblems = _with(albumProblems, e.id, e.problem || undefined);
@@ -304,6 +318,10 @@ PluginMain {
             "jellyfin_love": plugin.t("err_jellyfin_love", "Couldn't change the favorite on Jellyfin"),
             "blocked": plugin.t("err_blocked", "YouTube wants to check you're not a robot. Wait a while and try again."),
             "offline": plugin.t("err_offline", "No internet connection"),
+            "server": plugin.t("err_server", "Jellyfin didn't start. Nothing else was changed."),
+            "server_sum": plugin.t("err_server_sum", "The download isn't the file it should be, so it was thrown away"),
+            "server_kind": plugin.t("err_server_kind", "There is no ready-made Jellyfin for this kind of computer"),
+            "server_systemd": plugin.t("err_server_systemd", "This needs systemd, which doesn't run here"),
             "network": plugin.t("err_network", "Allow this plugin to use the network in Settings > Plugins"),
             "unavailable": plugin.t("err_unavailable", "This song isn't available"),
             "full": plugin.t("err_full", "The disk is full"),
@@ -341,6 +359,9 @@ PluginMain {
     function playsNow(list) { return playing && list.length > 0 && queue.length === list.length && list.every(song => queue.indexOf(song.path) >= 0); }
 
     function refresh() { send("scan"); }
+
+    // The Jellyfin that the player sets up for people who have none: status, install, cancel, on, lan, remove
+    function serve(what, value) { send("server", { "do": what, "value": value === true }); }
 
     function search(text, whole) {
         const wanted = text.trim();

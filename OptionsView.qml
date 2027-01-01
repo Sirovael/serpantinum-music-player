@@ -269,6 +269,13 @@ Column {
         }
     }
 
+    Loader {
+        width: parent.width
+        active: root.section === "jellyfin"
+        visible: active && item !== null && item.wanted
+        sourceComponent: ServerCard { plugin: root.plugin }
+    }
+
     // One section
 
     Repeater {
@@ -483,6 +490,9 @@ Column {
                 id: line
                 PluginInput {
                     id: field
+                    // "Set up Jellyfin for me" and "Put this section back" change it from outside. An old text would be saved over that.
+                    readonly property string saved: String(row.value)
+                    onSavedChanged: if (text.trim() !== saved) text = saved
                     implicitHeight: root.plugin.s(36)
                     baseColor: root.look.surface1
                     accentColor: root.look.accent

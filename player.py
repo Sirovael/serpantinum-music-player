@@ -27,6 +27,7 @@ import urllib.request
 from pathlib import Path
 
 from jellyfin import PREFIX, Jellyfin
+from server import Server
 
 AUDIO = {".mp3", ".m4a", ".opus", ".ogg", ".oga", ".flac", ".wav", ".aac", ".wma", ".aiff", ".ape", ".wv"}
 MPRIS = ("/usr/lib/mpv-mpris/mpris.so", "/usr/lib/mpv/scripts/mpris.so", "/etc/mpv/scripts/mpris.so",
@@ -196,6 +197,7 @@ class Library:
         self.tidy = True
         self.online = True
         self.jellyfin = Jellyfin(cache)
+        self.host = None                # the server that the player set up itself, if it did
         self.syncing = asyncio.Lock()
         self.loved_meanwhile = {}       # hearts clicked while the server was being asked
         self.lock = asyncio.Lock()
@@ -324,8 +326,10 @@ class Library:
 
     def add_remote(self):
         for path, song in self.jellyfin.items.items():
+            if song.get("file") in self.songs:      # a server on this computer has the same files
+                continue
             cover = self.covers / f"jf-{song['image']}.jpg"
-            self.songs[path] = {**{k: v for k, v in song.items() if k != "image"}, "path": path, "id": "",
+            self.songs[path] = {**{k: v for k, v in song.items() if k not in ("image", "file")}, "path": path, "id": "",
                                 "colour": read_json(cover.with_suffix(".json"), {}).get("colour", ""),
                                 "cover": str(cover) if song["image"] and cover.exists() else ""}
 
@@ -336,6 +340,8 @@ class Library:
             return
         async with self.syncing:
             url = server.url
+            if self.host:
+                await self.host.awake(url)
             self.loved_meanwhile = {}
             try:
                 found = await asyncio.to_thread(server.fetch)
@@ -1520,12 +1526,14 @@ async def show(path):
         await run("xdg-open", os.path.dirname(path))
 
 
-async def handle(cmd, library, downloads, player, lyrics):
+async def handle(cmd, library, downloads, player, lyrics, server):
     name = cmd.get("cmd")
     if name == "scan":
         await asyncio.gather(library.scan(), library.sync())
     elif name == "search":
         await (downloads.search_albums if cmd.get("albums") else downloads.search)(str(cmd["query"]))
+    elif name == "server":
+        await server.do(cmd["do"], cmd.get("value"))
     elif name == "album":
         await downloads.open_album(cmd)
     elif name == "download-album":
@@ -1551,7 +1559,8 @@ async def handle(cmd, library, downloads, player, lyrics):
         downloads.config(cmd)
         lyrics.online = downloads.online and bool(cmd.get("lyricsOnline"))
         await player.config(cmd)
-        library.online = bool(cmd.get("online", True))
+        library.online = server.online = bool(cmd.get("online", True))
+        server.cut_off()
         if not library.online:
             await player.cut_off()
         await library.config(cmd)
@@ -1613,6 +1622,7 @@ async def main():
     lyrics = Lyrics(library, cache)
     downloads = Downloads(library, lyrics, data, cache)
     player = Player(library, data, run_dir)
+    server = library.host = Server(data, library.music, run, say)
 
     say("ready", missing=[p for p in ("mpv", "yt-dlp", "ffmpeg") if not shutil.which(p)])
     player.tell()
@@ -1634,7 +1644,7 @@ async def main():
     async def listen():
         async for line in stdin:
             try:
-                spawn(handle(json.loads(line), library, downloads, player, lyrics))
+                spawn(handle(json.loads(line), library, downloads, player, lyrics, server))
             except ValueError:
                 pass
         ended.set()
@@ -1642,6 +1652,7 @@ async def main():
     reading = asyncio.ensure_future(listen())
     await ended.wait()
     reading.cancel()
+    server.ended = "cancelled"
     await player.keep()
     downloads.close()
     player.close()

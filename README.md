@@ -40,7 +40,7 @@ Only download what you are allowed to.
 - **Player** in three sizes (mini, normal, large) with pages for home, search, songs, playlists, lyrics and queue, and settings.
 - **Lyrics** that follow the song. Click a line to go there.
 - **Albums**, of your own files and of a Jellyfin server.
-- **Jellyfin**: the songs, covers, lyrics and favorites of your server, next to your own files.
+- **Jellyfin**: the songs, covers, lyrics and favorites of your server, next to your own files. No server yet? One button sets one up.
 - **Queue** that you can sort by dragging and save as a playlist, and "play next" on a right click.
 - **Goes on where you stopped**, in the same song and at the same place, also after a restart.
 - **Tidy names**: "(Official Video)" and an artist in front of the title are hidden. The files stay as they are.
@@ -58,7 +58,15 @@ The player uses the shell's own buttons, text fields, seek bar, font and colours
 
 Made by [mus138](https://github.com/mus138).
 
-Enter the server address and an API key (Jellyfin dashboard > API keys) in Settings > Jellyfin. The server's songs then show beside your local files. An **Albums** page appears with a server, or when local files have an album tag or lie in a subfolder, which then counts as an album. Favorites are those of your Jellyfin user, and the heart changes them on the server. With several users on the server, enter yours. The key gives full access to your server and is kept as plain text in the plugin's settings. Searches for lyrics and covers go to that server.
+**You have no server?** Press **Set up Jellyfin for me** in Settings > Jellyfin. The player then downloads the official Jellyfin 12.4 (about 90 MB, 240 MB on the disk), checks that it is exactly the expected file, makes a user with a random password, adds your Music folder and connects itself. Nothing is installed before you press it, and it needs no root.
+
+- It runs as a service of your user (`serpantinum-music-jellyfin.service`), now and after every login, with about 280 MB of memory. A switch turns that off.
+- Only this computer can reach it. **Let your phone in** opens it to your home network, never to the internet; the Jellyfin app then needs the address and the login that the settings show.
+- Songs that are both in your Music folder and on the server show up once.
+- Hold the bin to remove the program, its data and the service. Your music stays. Do that before you uninstall the plugin; otherwise the files stay in the plugin's data folder, and the service no longer starts.
+- It needs systemd and a 64-bit PC or ARM computer with glibc.
+
+**You have one:** Enter the server address and an API key (Jellyfin dashboard > API keys) in Settings > Jellyfin. The server's songs then show beside your local files. An **Albums** page appears with a server, or when local files have an album tag or lie in a subfolder, which then counts as an album. Favorites are those of your Jellyfin user, and the heart changes them on the server. With several users on the server, enter yours. The key gives full access to your server and is kept as plain text in the plugin's settings. Searches for lyrics and covers go to that server.
 
 ## Settings
 
@@ -128,6 +136,7 @@ Deleting a playlist never deletes its songs. Deleting a song moves the file and 
 
 - Searches go to YouTube Music and SoundCloud, and downloads to the one that has the song. Covers in the search results are loaded from their image servers.
 - While lyrics are shown for a song that has none of its own, its title, artist and length go to lrclib.net. The same happens once after a download, to save the lyrics. Turn off "Find lyrics online" to stop both.
+- **Set up Jellyfin for me** downloads Jellyfin from repo.jellyfin.org, once per press. That server doesn't look up your music on the internet. Its login and key are kept in the plugin's data folder, in a file that only your user can read; the key is also in the plugin's settings.
 - Jellyfin songs, covers and favorites come from the server you enter in the settings, and only from there. Without one, no Jellyfin server is contacted.
 
 Nothing else leaves the computer.
@@ -136,6 +145,7 @@ Nothing else leaves the computer.
 
 - `player.py` runs in the background, starts when the player is first used, and does the searching, downloading and playing. `Main.qml` talks to it, and the other QML files only show what `Main.qml` knows.
 - `jellyfin.py` asks a Jellyfin server for its songs, covers, lyrics and favorites.
+- `server.py` sets up and looks after a Jellyfin server of its own, and `ServerCard.qml` is its part of the settings.
 - `Options.js` lists every option with its default. `Look.qml` turns them into colours, sizes and motion, and every part of the player asks it. `OptionsView.qml` is the settings page. A new option needs a line in `Options.js` and its texts in `i18n/en.json`.
 - `shaders/` holds the drawing that follows the shape of a cover (`outline`), the cut-out covers (`cover`) and the fading edges of lists (`fade`). After a change run `shaders/build.sh`, which needs `qsb` from Qt's shader tools. The compiled files are included, so using the plugin doesn't need it.
 - `Surface.qml` and `Card.qml` hold the opacity, blur and glass rules.

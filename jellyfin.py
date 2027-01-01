@@ -61,6 +61,7 @@ class Jellyfin:
         found = {}
         for item in self.every("Audio", Fields="DateCreated,Path"):
             song = found[PREFIX + item["Id"]] = self.song(item)
+            song["file"] = item.get("Path") or ""
             album = albums.get(song["albumId"])
             if album:
                 song["album"] = album.get("Name") or song["album"]
