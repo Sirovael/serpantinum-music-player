@@ -1,0 +1,701 @@
+// Adapté de bar/faces/media/MediaFace.qml de Serpantinum (AGPL-3.0)
+import QtQuick
+import QtQuick.Effects
+import Quickshell.Services.Mpris
+import qs
+import qs.sdk
+import qs.reusables
+import "Icons.js" as Icons
+
+BarFace {
+    id: root
+
+    readonly property var main: plugin ? plugin.main : null
+    readonly property var song: main ? main.current : null
+    readonly property var all: main && main.look ? main.look.all : ({})
+    readonly property string coverUrl: song ? main.coverOf(song) : ""
+
+    // Le morceau du plugin, présenté comme un lecteur MPRIS
+    QtObject {
+        id: track
+        readonly property string trackTitle: root.song ? root.main.plain(root.song.title) : ""
+        readonly property string trackArtist: root.song ? root.main.plain(root.song.artist || "") : ""
+        readonly property real length: root.main ? root.main.length : 0
+        readonly property bool isPlaying: root.main !== null && root.main.playing
+        readonly property int playbackState: isPlaying ? MprisPlaybackState.Playing : MprisPlaybackState.Paused
+        readonly property bool canGoPrevious: true
+        readonly property bool canGoNext: true
+        readonly property bool canTogglePlaying: true
+        function previous() { root.main.previous(); }
+        function next() { root.main.next(); }
+        function togglePlaying() { root.main.toggle(); }
+    }
+
+    // Main.qml ne calcule la position que si quelqu'un la regarde
+    readonly property bool watching: !isPreview && barShown && track.isPlaying
+    property var countedOn: null
+    function count() {
+        const wanted = watching ? main : null;
+        if (wanted === countedOn) return;
+        if (countedOn) countedOn.glances--;
+        if (wanted) wanted.glances++;
+        countedOn = wanted;
+    }
+    onWatchingChanged: count()
+    onMainChanged: count()
+    Component.onCompleted: count()
+    Component.onDestruction: if (countedOn) countedOn.glances--
+
+    tooltip: ""
+
+    function openPlayer() {
+        if (!main || isPreview) return;
+        main.anchor = screenAnchorFor(root);
+        togglePopup(all.size);
+    }
+    function run(what) {
+        if (!main || isPreview) return;
+        main.anchor = screenAnchorFor(root);
+        if (what === "toggle") main.toggle();
+        else if (what === "next") main.next();
+        else if (what === "love") main.love(main.current);
+        else if (what === "mini") togglePopup("mini");
+        else if (what === "settings") main.openTab("settings");
+    }
+    onClicked: openPlayer()
+    onMiddleClicked: run(all.barMiddle)
+    onRightClicked: run(all.barRight)
+    onScrolled: delta => {
+        if (!main || all.barScroll === "none") return;
+        if (all.barScroll === "songs") {
+            if (!wheelPause.running) delta > 0 ? main.previous() : main.next();
+            wheelPause.restart();
+            return;
+        }
+        volumeWheel.feed(delta);
+    }
+    Timer { id: wheelPause; interval: 350 }
+    WheelStepper {
+        id: volumeWheel
+        onStepped: step => {
+            const volume = Math.max(0, Math.min(100, root.main.volume + step * 5));
+            root.main.setVolume(volume);
+            root.plugin.osd.show({ "icon": Icons.volume, "title": root.plugin.t("volume", "Player volume"), "value": volume, "onMoved": value => root.main.setVolume(Math.round(value)) });
+        }
+    }
+
+    readonly property string infoMode: String(readSetting("mediaInfoMode", "", "duration"))
+    readonly property real configuredWidth: Number(readSetting("mediaWidth", "", 120))
+    readonly property bool showControls: Boolean(readSetting("mediaShowControls", "", true))
+    readonly property bool hideWhenIdle: Boolean(readSetting("mediaHideWhenIdle", "", false))
+    readonly property bool idleHidden: (hideWhenIdle || all.barHide === true) && !isPreview && !isMediaActive
+    readonly property bool isFaceVisible: !idleHidden
+    readonly property bool showIcon: isVertical ? (Boolean(readSetting("mediaShowIcon", "", true)) || !showControls) : Boolean(readSetting("mediaShowIcon", "", true))
+    readonly property string mediaStyle: String(readSetting("mediaStyle", "", "classic"))
+    readonly property bool isAmbient: mediaStyle === "ambient"
+    readonly property bool showArtBackground: isAmbient
+        readonly property bool isMini: mediaStyle === "mini"
+    readonly property bool showRemaining: String(readSetting("mediaTimeMode", "", "elapsed")) === "remaining"
+    readonly property color miniAccent: themeAccent("media")
+    readonly property real miniPillThickness: s(isCompact ? 28 : 30)
+    readonly property real miniPillRadius: Math.max(0, ThemeBackend.borderRadius - s(2))
+    readonly property real miniThumbSize: s(isCompact ? 20 : 22)
+    readonly property real miniThumbInset: (miniPillThickness - miniThumbSize) / 2
+    readonly property real miniGap: s(isVertical ? 3 : 6)
+    readonly property real miniFontSize: s(isVertical ? (isCompact ? 8 : 9) : (isCompact ? 11 : 12))
+    readonly property bool miniShowTime: Boolean(readSetting("mediaShowTime", "", true))
+    readonly property bool miniShowThumb: !miniShowTime || Boolean(readSetting("mediaShowIcon", "", true))
+    readonly property real miniTextPad: s(isCompact ? 9 : 10)
+    readonly property real miniLeadPad: miniShowThumb ? miniThumbInset : miniTextPad
+    readonly property real miniPillLength: {
+        let both = miniShowThumb && miniShowTime;
+        let thumb = miniShowThumb ? miniThumbSize : 0;
+        let gap = both ? miniGap : 0;
+        if (isVertical) {
+            let text = miniShowTime ? miniTimeMetrics.height : 0;
+            return Math.max(miniPillThickness, miniThumbInset * 2 + thumb + gap + text);
+        }
+        let tail = miniShowTime ? Math.ceil(miniTimeMetrics.width) + miniTextPad : miniThumbInset;
+        return miniLeadPad + thumb + gap + tail;
+    }
+    readonly property color buttonFill: isCompact ? Qt.lighter(ThemeBackend.surface0, 1.18) : ThemeBackend.surface0
+    readonly property var progressPlayer: player
+
+    readonly property var player: song ? track : null
+    readonly property var targetPlayer: player
+    readonly property bool hasArt: !isPreview && coverUrl !== ""
+    readonly property bool isMediaActive: isPreview || song !== null
+    readonly property bool isPlaying: isPreview || track.isPlaying
+    readonly property string activeArtUrl: isPreview ? "" : coverUrl
+    readonly property string ambientArtUrl: activeArtUrl
+
+    readonly property string miniTimeText: {
+        if (isPreview) return showRemaining ? "-02:18" : "01:24";
+        if (!isMediaActive || !progressPlayer) return "--:--";
+        let pos = (root.main ? root.main.position : 0);
+        let len = progressPlayer.length;
+        if (showRemaining && len > 0) return "-" + MprisController.formatTime(len - pos);
+        return MprisController.formatTime(pos);
+    }
+
+    TextMetrics {
+        id: miniTimeMetrics
+        font.family: ThemeBackend.fontFamily
+        font.weight: Font.Bold
+        font.pixelSize: root.miniFontSize
+        text: root.miniTimeText.replace(/[0-9]/g, "0")
+    }
+
+    property real colWidth: s(configuredWidth - (isCompact ? 4 : 0))
+    property real innerSpacing: s(isCompact ? 6 : 8)
+    property real btnSpacing: s(isCompact ? 3 : 4)
+    property real sidePadding: s(isCompact ? 6 : 8)
+
+    property real baseHeight: {
+        let h = s(isCompact ? 8 : 9) ;
+        if (showIcon) h += s(isCompact ? 26 : 28);
+        if (showIcon && showControls) h += s(isCompact ? 4 : 5);
+        if (showControls) h += s(isCompact ? 74 : 80) + s(isCompact ? 6 : 8);
+        return h;
+    }
+
+    property real targetLength: {
+        if (module && !module.moduleActive) return 0;
+        if (idleHidden) return 0;
+        if (isMini) return miniPillLength + s(isCompact ? 8 : 10);
+        if (isVertical) return baseHeight;
+        let iconW = 0;
+        if (showIcon) {
+            let thumbW = s(isCompact ? 26 : 28);
+            let gapInfo = s(isCompact ? 8 : 10);
+            iconW = thumbW + gapInfo;
+        }
+        let btnW = 0;
+        if (showControls) {
+            btnW = s(isCompact ? 28 : 30) * 3 + btnSpacing * 2 + innerSpacing;
+        }
+        let margins = sidePadding * 2;
+        return iconW + colWidth + btnW + margins;
+    }
+
+    implicitWidth: isVertical ? (isPreview ? s(56) : (activeTarget ? activeTarget.width : 0)) : targetLength
+    implicitHeight: isVertical ? targetLength : s(isCompact ? 40 : 44)
+
+    // BarFace dimensionne son contenu d’après ses enfants : ce cadre évite une boucle
+    Item {
+        width: root.width
+        height: root.height
+
+        Item {
+            id: ambientBackground
+            anchors.fill: parent
+            readonly property bool artReady: root.ambientArtUrl !== "" && ambientArt.status === Image.Ready
+            readonly property bool shown: root.showArtBackground && (root.isPreview || artReady)
+            opacity: shown ? 1.0 : 0.0
+            visible: opacity > 0 && width > 0 && height > 0
+
+            Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+
+            layer.enabled: visible
+            layer.effect: ShaderEffect {
+                property vector2d itemSize: Qt.vector2d(width, height)
+                property vector2d feather: root.isVertical
+                    ? Qt.vector2d(0, Math.min(height * 0.5, width))
+                    : Qt.vector2d(Math.min(width * 0.5, height), 0)
+                fragmentShader: "file://" + Caching.serpantinumDir + "/assets/shaders/effects/soft_edge_mask.frag.qsb"
+            }
+
+            Item {
+                id: ambientSource
+                anchors.fill: parent
+                anchors.margins: -root.s(16)
+
+                layer.enabled: ambientBackground.visible
+                layer.effect: MultiEffect {
+                    autoPaddingEnabled: false
+                    blurEnabled: true
+                    blur: 1.0
+                    blurMax: 16
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    visible: root.isPreview
+                    gradient: Gradient {
+                        orientation: root.isVertical ? Gradient.Vertical : Gradient.Horizontal
+                        GradientStop { position: 0.0; color: ThemeBackend.mauve }
+                        GradientStop { position: 1.0; color: ThemeBackend.blue }
+                    }
+                }
+
+                BoundedImage {
+                    id: ambientArt
+                    anchors.centerIn: parent
+                    width: root.isVertical ? parent.width : parent.width * 0.8
+                    height: root.isVertical ? parent.height * 0.8 : parent.height
+                    source: root.ambientArtUrl
+                    fillMode: Image.PreserveAspectCrop
+                }
+
+                ShaderEffectSource {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    width: root.isVertical ? parent.width : ambientArt.x + 1
+                    height: root.isVertical ? ambientArt.y + 1 : parent.height
+                    sourceItem: ambientArt
+                    sourceRect: root.isVertical ? Qt.rect(0, 0, ambientArt.width, 1) : Qt.rect(0, 0, 1, ambientArt.height)
+                }
+
+                ShaderEffectSource {
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    width: root.isVertical ? parent.width : ambientArt.x + 1
+                    height: root.isVertical ? ambientArt.y + 1 : parent.height
+                    sourceItem: ambientArt
+                    sourceRect: root.isVertical ? Qt.rect(0, ambientArt.height - 1, ambientArt.width, 1) : Qt.rect(ambientArt.width - 1, 0, 1, ambientArt.height)
+                }
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                color: ThemeBackend.base
+                opacity: 0.52
+            }
+        }
+
+        Loader {
+            anchors.fill: parent
+            sourceComponent: root.isMini ? miniBody : (root.isVertical ? verticalBody : horizontalBody)
+        }
+    }
+
+    Component {
+        id: horizontalBody
+
+        Item {
+            Item {
+                id: mediaLayoutContainer
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: root.sidePadding
+                anchors.right: parent.right
+                anchors.rightMargin: root.sidePadding
+                height: parent.height
+                clip: true
+
+                Row {
+                    id: innerMediaLayout
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: root.innerSpacing
+
+                    MouseArea {
+                        id: mediaInfoMouse
+                        width: infoLayout.implicitWidth
+                        height: mediaLayoutContainer.height
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.openPlayer()
+
+                        Row {
+                            id: infoLayout
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: root.s(root.isCompact ? 8 : 10)
+                            transformOrigin: Item.Left
+
+                            scale: mediaInfoMouse.containsMouse ? 1.01 : 1.0
+                            Behavior on scale { NumberAnimation { duration: 250; easing.type: Easing.OutExpo } }
+
+                            Rectangle {
+                                id: mediaThumbBox
+                                visible: root.showIcon
+                                width: root.s(root.isCompact ? 26 : 28)
+                                height: root.s(root.isCompact ? 26 : 28)
+                                radius: root.s(root.isCompact ? 9 : 10)
+                                color: mediaThumbGlass.active ? "transparent" : (root.isCompact ? Qt.lighter(ThemeBackend.surface1, 1.1) : ThemeBackend.surface1)
+                                clip: !mediaThumbGlass.active
+                                anchors.verticalCenter: parent.verticalCenter
+
+                                GlassFill {
+                                    id: mediaThumbGlass
+                                    anchors.fill: parent
+                                    radius: parent.radius
+                                    tintColor: ThemeBackend.surface1
+                                    tintAmount: 0.3
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "󰎈"
+                                    font.family: ThemeBackend.iconFont
+                                    font.pixelSize: root.s(root.isCompact ? 13 : 14)
+                                    color: root.isCompact ? ThemeBackend.text : ThemeBackend.subtext0
+                                    visible: !root.hasArt
+                                }
+
+                                BoundedImage {
+                                    id: mediaArtImg
+                                    anchors.fill: parent
+                                    source: root.hasArt ? (root.coverUrl) : ""
+                                    fillMode: Image.PreserveAspectCrop
+                                    visible: false
+                                }
+
+                                MultiEffect {
+                                    anchors.fill: mediaArtImg
+                                    source: mediaArtImg
+                                    maskEnabled: true
+                                    maskSource: mediaArtMask
+                                    maskThresholdMin: 0.5
+                                    maskSpreadAtMin: 1.0
+                                    visible: root.hasArt && mediaArtImg.status === Image.Ready
+                                }
+
+                                Item {
+                                    id: mediaArtMask
+                                    anchors.fill: parent
+                                    layer.enabled: true
+                                    visible: false
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: mediaThumbBox.radius
+                                        color: "black"
+                                    }
+                                }
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: parent.radius
+                                    color: ThemeBackend.surface0
+                                    opacity: 0.15
+                                    visible: root.hasArt && mediaArtImg.status === Image.Ready
+                                }
+
+                            }
+
+                            Column {
+                                spacing: -2
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: root.colWidth
+
+                                MarqueeText {
+                                    width: parent.width
+                                    text: root.isPreview ? I18n.t("guide.bar.media.preview.title", "Song title") : (isMediaActive ? (player ? player.trackTitle : "") : I18n.t("music.nothing_playing"))
+                                    color: ThemeBackend.text
+                                    font.family: ThemeBackend.fontFamily
+                                    font.weight: Font.Black
+                                    font.pixelSize: root.s(root.isCompact ? 11 : 12)
+                                    marqueeSpacing: root.s(40)
+                                    speed: 30
+                                    active: Boolean(root.visible && (!barWindow || barWindow.visible) && (!module || module.moduleActive) && root.isPlaying)
+                                }
+
+                                Text {
+                                    text: root.infoMode === "author"
+                                        ? (root.isPreview ? I18n.t("guide.bar.media.preview.author", "Song author") : (isMediaActive && player ? (player.trackArtist || "") : ""))
+                                        : (root.isPreview ? "01:24 / 03:42" : (isMediaActive && player ? (MprisController.formatTime((root.main ? root.main.position : 0)) + " / " + MprisController.formatTime(player.length)) : ""))
+                                    font.family: ThemeBackend.fontFamily
+                                    font.weight: Font.Black
+                                    font.pixelSize: root.s(root.isCompact ? 9 : 10)
+                                    color: root.isCompact ? ThemeBackend.overlay2 : ThemeBackend.subtext0
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    visible: isMediaActive
+                                }
+                            }
+                        }
+                    }
+
+                    Row {
+                        id: buttonRow
+                        visible: root.showControls
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: root.btnSpacing
+
+                        IconButton {
+                            id: prevMediaButton
+                            height: root.s(root.isCompact ? 28 : 30)
+                            width: root.s(root.isCompact ? 28 : 30)
+                            cornerRadius: root.s(root.isCompact ? 9 : 10)
+                            buttonIcon: "󰒮"
+                            iconFontSize: root.s(root.isCompact ? 7 : 8)
+                            accentColor: root.buttonFill
+                            bgOpacity: ThemeBackend.liquidGlass ? 1.0 : root.barOpacity
+                            textColor: isHoveredOrHighlighted ? ThemeBackend.text : (root.isCompact ? ThemeBackend.subtext0 : ThemeBackend.overlay2)
+                            anchors.verticalCenter: parent.verticalCenter
+                            onClicked: if (player && player.canGoPrevious) player.previous()
+
+                        }
+
+                        IconButton {
+                            id: playMediaButton
+                            height: root.s(root.isCompact ? 28 : 30)
+                            width: root.s(root.isCompact ? 28 : 30)
+                            cornerRadius: root.s(root.isCompact ? 9 : 10)
+                            buttonIcon: root.isPlaying ? "󰏤" : "󰐊"
+                            iconFontSize: root.s(root.isCompact ? 9 : 10)
+                            accentColor: root.buttonFill
+                            bgOpacity: ThemeBackend.liquidGlass ? 1.0 : root.barOpacity
+                            textColor: isHoveredOrHighlighted ? ThemeBackend.green : (root.isCompact ? Qt.lighter(ThemeBackend.text, 1.1) : ThemeBackend.text)
+                            anchors.verticalCenter: parent.verticalCenter
+                            onClicked: if (player && player.canTogglePlaying) player.togglePlaying()
+
+                        }
+
+                        IconButton {
+                            id: nextMediaButton
+                            height: root.s(root.isCompact ? 28 : 30)
+                            width: root.s(root.isCompact ? 28 : 30)
+                            cornerRadius: root.s(root.isCompact ? 9 : 10)
+                            buttonIcon: "󰒭"
+                            iconFontSize: root.s(root.isCompact ? 7 : 8)
+                            accentColor: root.buttonFill
+                            bgOpacity: ThemeBackend.liquidGlass ? 1.0 : root.barOpacity
+                            textColor: isHoveredOrHighlighted ? ThemeBackend.text : (root.isCompact ? ThemeBackend.subtext0 : ThemeBackend.overlay2)
+                            anchors.verticalCenter: parent.verticalCenter
+                            onClicked: if (player && player.canGoNext) player.next()
+
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: verticalBody
+
+        Item {
+            MouseArea {
+                id: widgetMouse
+                anchors.fill: parent
+                enabled: !root.isPreview
+                hoverEnabled: !root.isPreview
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.openPlayer()
+            }
+
+            Column {
+                id: baseCol
+                anchors.centerIn: parent
+                spacing: root.s(root.isCompact ? 4 : 5)
+
+                Rectangle {
+                    id: thumbBox
+                    visible: root.showIcon
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: root.s(root.isCompact ? 26 : 28)
+                    height: root.s(root.isCompact ? 26 : 28)
+                    radius: root.s(root.isCompact ? 7 : 8)
+                    color: sideThumbGlass.active ? "transparent" : (root.isCompact ? Qt.lighter(ThemeBackend.surface1, 1.1) : ThemeBackend.surface1)
+                    clip: !sideThumbGlass.active
+
+                    GlassFill {
+                        id: sideThumbGlass
+                        anchors.fill: parent
+                        radius: parent.radius
+                        tintColor: ThemeBackend.surface1
+                        tintAmount: 0.3
+                    }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰎈"
+                        font.family: ThemeBackend.fontFamily
+                        font.pixelSize: root.s(root.isCompact ? 12 : 13)
+                        color: root.isCompact ? ThemeBackend.text : ThemeBackend.subtext0
+                        visible: !isMediaActive || root.activeArtUrl === ""
+                    }
+
+                    BoundedImage {
+                        id: sideArtImg
+                        anchors.fill: parent
+                        source: isMediaActive ? root.activeArtUrl : ""
+                        fillMode: Image.PreserveAspectCrop
+                        visible: false
+                    }
+
+                    MultiEffect {
+                        anchors.fill: sideArtImg
+                        source: sideArtImg
+                        maskEnabled: true
+                        maskSource: sideArtMask
+                        maskThresholdMin: 0.5
+                        maskSpreadAtMin: 1.0
+                        visible: isMediaActive && root.activeArtUrl !== "" && sideArtImg.status === Image.Ready
+                    }
+
+                    Item {
+                        id: sideArtMask
+                        anchors.fill: parent
+                        layer.enabled: true
+                        visible: false
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: thumbBox.radius
+                            color: "black"
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: parent.radius
+                        color: ThemeBackend.surface0
+                        opacity: 0.15
+                        visible: isMediaActive && root.activeArtUrl !== "" && sideArtImg.status === Image.Ready
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.openPlayer()
+                    }
+
+                }
+
+                Column {
+                    visible: root.showControls
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: root.s(root.isCompact ? 3 : 4)
+
+                    IconButton {
+                        width: root.s(root.isCompact ? 24 : 26)
+                        height: root.s(root.isCompact ? 24 : 26)
+                        cornerRadius: root.s(root.isCompact ? 7 : 8)
+                        buttonIcon: "󰒮"
+                        iconFontSize: root.s(root.isCompact ? 6 : 7)
+                        accentColor: root.buttonFill
+                        bgOpacity: ThemeBackend.liquidGlass ? 1.0 : root.barOpacity
+                        textColor: isHoveredOrHighlighted ? ThemeBackend.text : (root.isCompact ? ThemeBackend.subtext0 : ThemeBackend.overlay2)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        onClicked: if (targetPlayer && targetPlayer.canGoPrevious) targetPlayer.previous()
+
+                    }
+
+                    IconButton {
+                        width: root.s(root.isCompact ? 26 : 28)
+                        height: root.s(root.isCompact ? 26 : 28)
+                        cornerRadius: root.s(root.isCompact ? 7 : 8)
+                        buttonIcon: (isMediaActive && isPlaying) ? "󰏤" : "󰐊"
+                        iconFontSize: root.s(root.isCompact ? 8 : 9)
+                        accentColor: root.buttonFill
+                        bgOpacity: ThemeBackend.liquidGlass ? 1.0 : root.barOpacity
+                        textColor: isHoveredOrHighlighted ? ThemeBackend.green : (root.isCompact ? Qt.lighter(ThemeBackend.text, 1.1) : ThemeBackend.text)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        onClicked: if (targetPlayer && targetPlayer.canTogglePlaying) targetPlayer.togglePlaying()
+
+                    }
+
+                    IconButton {
+                        width: root.s(root.isCompact ? 24 : 26)
+                        height: root.s(root.isCompact ? 24 : 26)
+                        cornerRadius: root.s(root.isCompact ? 7 : 8)
+                        buttonIcon: "󰒭"
+                        iconFontSize: root.s(root.isCompact ? 6 : 7)
+                        accentColor: root.buttonFill
+                        bgOpacity: ThemeBackend.liquidGlass ? 1.0 : root.barOpacity
+                        textColor: isHoveredOrHighlighted ? ThemeBackend.text : (root.isCompact ? ThemeBackend.subtext0 : ThemeBackend.overlay2)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        onClicked: if (targetPlayer && targetPlayer.canGoNext) targetPlayer.next()
+
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: miniBody
+
+        Item {
+            ClickButton {
+                id: miniPill
+                anchors.centerIn: parent
+                width: root.isVertical ? root.miniPillThickness : root.miniPillLength
+                height: root.isVertical ? root.miniPillLength : root.miniPillThickness
+                cornerRadius: root.miniPillRadius
+                horizontalPadding: 0
+                accentColor: root.isCompact ? Qt.lighter(root.miniAccent, 1.08) : root.miniAccent
+                textColor: ThemeBackend.base
+                enabled: !root.isPreview
+
+                onClicked: root.openPlayer()
+
+                Grid {
+                    x: root.isVertical ? (parent.width - width) / 2 : (I18n.rtl ? parent.width - width - root.miniLeadPad : root.miniLeadPad)
+                    y: (parent.height - height) / 2
+                    columns: root.isVertical ? 1 : 2
+                    columnSpacing: root.miniGap
+                    rowSpacing: root.miniGap
+                    layoutDirection: I18n.layoutDirection
+                    horizontalItemAlignment: Grid.AlignHCenter
+                    verticalItemAlignment: Grid.AlignVCenter
+
+                    Rectangle {
+                        id: miniThumb
+                        visible: root.miniShowThumb
+                        width: root.miniThumbSize
+                        height: root.miniThumbSize
+                        radius: Math.max(root.s(4), root.miniPillRadius - root.miniThumbInset)
+                        color: Qt.alpha(ThemeBackend.crust, 0.18)
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "󰎈"
+                            font.family: ThemeBackend.iconFont
+                            font.pixelSize: root.s(root.isCompact ? 11 : 12)
+                            color: miniPill.displayTextColor
+                            visible: !miniArtEffect.visible
+                        }
+
+                        BoundedImage {
+                            id: miniArtImg
+                            anchors.fill: parent
+                            source: root.ambientArtUrl
+                            fillMode: Image.PreserveAspectCrop
+                            visible: false
+                        }
+
+                        MultiEffect {
+                            id: miniArtEffect
+                            anchors.fill: miniArtImg
+                            source: miniArtImg
+                            maskEnabled: true
+                            maskSource: miniArtMask
+                            maskThresholdMin: 0.5
+                            maskSpreadAtMin: 1.0
+                            visible: root.ambientArtUrl !== "" && miniArtImg.status === Image.Ready
+                        }
+
+                        Item {
+                            id: miniArtMask
+                            anchors.fill: parent
+                            layer.enabled: true
+                            visible: false
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: miniThumb.radius
+                                color: "black"
+                            }
+                        }
+                    }
+
+                    Text {
+                        visible: root.miniShowTime
+                        width: root.isVertical ? Math.min(Math.ceil(miniTimeMetrics.width), miniPill.width - root.s(4)) : Math.ceil(miniTimeMetrics.width)
+                        text: root.miniTimeText
+                        font.family: ThemeBackend.fontFamily
+                        font.weight: Font.Bold
+                        font.pixelSize: root.miniFontSize
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: root.s(6)
+                        horizontalAlignment: Text.AlignHCenter
+                        color: miniPill.displayTextColor
+                    }
+                }
+            }
+        }
+    }
+}

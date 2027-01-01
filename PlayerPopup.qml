@@ -83,9 +83,9 @@ Popup {
         else if (event.key === Qt.Key_R) main.nextRepeat();
         else if (event.key === Qt.Key_M) main.mute();
         else if (mini) return;
-        else if (event.key === Qt.Key_Tab) body.show((main.tab + 1) % 6);
-        else if (event.key === Qt.Key_Backtab) body.show((main.tab + 5) % 6);
-        else if (event.key >= Qt.Key_1 && event.key <= Qt.Key_6) body.show(event.key - Qt.Key_1);
+        else if (event.key === Qt.Key_Tab) body.step(1);
+        else if (event.key === Qt.Key_Backtab) body.step(-1);
+        else if (event.key >= Qt.Key_1 && event.key < Qt.Key_1 + body.order.length) body.show(body.order[event.key - Qt.Key_1]);
         else if (event.key === Qt.Key_Slash || (held && event.key === Qt.Key_F)) body.find();
         else return;
         event.accepted = true;
@@ -169,7 +169,10 @@ Popup {
             id: body
 
             readonly property int tab: root.main.tab
-            property real slide: tab
+            // The pages in the order they are shown; albums only when there can be some
+            readonly property var order: root.main.hasAlbums ? [0, 1, 2, 3, 6, 4, 5] : [0, 1, 2, 3, 4, 5]
+            property real slide: order.indexOf(tab)
+            function step(by) { show(order[(order.indexOf(tab) + by + order.length) % order.length]); }
             Behavior on slide { NumberAnimation { duration: root.ms(560); easing.type: Easing.OutBack; easing.overshoot: root.look.over(0.7) } }
 
             function show(index) {
@@ -206,6 +209,7 @@ Popup {
                 else if (songMenu.open) songMenu.song = null;
                 else if (picker.song) picker.song = null;
                 else if (tab === 3 && lists.goBack()) return true;
+                else if (tab === 6 && albums.goBack()) return true;
                 else return false;
                 return true;
             }
@@ -243,9 +247,10 @@ Popup {
                         Switch {
                             Layout.fillWidth: true
                             Layout.preferredHeight: root.plugin.s(38)
-                            options: [root.plugin.t("tab_home", "Home"), root.plugin.t("tab_search", "Search"), root.plugin.t("tab_songs", "Songs"), root.plugin.t("tab_playlists", "Playlists"), root.plugin.t("tab_playing", "Playing")]
+                            readonly property var shownTabs: body.order.slice(0, -1)        // all but settings
+                            options: shownTabs.map(index => root.plugin.t("tab_" + root.main.tabs[index], ["Home", "Search", "Songs", "Playlists", "Playing", "", "Albums"][index]))
                             // A click sets currentIndex and would end a binding to the page, so it follows by hand
-                            readonly property int wanted: body.tab < 5 ? body.tab : -1
+                            readonly property int wanted: shownTabs.indexOf(body.tab)
                             onWantedChanged: currentIndex = wanted
                             Component.onCompleted: currentIndex = wanted
                             fontPixelSize: root.look.f(13)
@@ -255,7 +260,7 @@ Popup {
                             bgOpacity: root.look.see
                             textColor: root.look.text
                             activeTextColor: root.look.ink
-                            onValueChanged: index => body.show(index)
+                            onValueChanged: index => body.show(shownTabs[index])
                         }
                         RoundButton {
                             plugin: root.plugin
@@ -320,7 +325,7 @@ Popup {
                         component Page: Item {
                             id: page
                             property int index: 0
-                            readonly property real away: index - body.slide
+                            readonly property real away: body.order.indexOf(index) < 0 ? 9 : body.order.indexOf(index) - body.slide
                             width: stage.width
                             height: stage.height
                             x: away * width
@@ -367,6 +372,17 @@ Popup {
                             index: 3
                             PlaylistsPage {
                                 id: lists
+                                anchors.fill: parent
+                                live: parent.live
+                                plugin: root.plugin
+                                main: root.main
+                                host: body
+                            }
+                        }
+                        Page {
+                            index: 6
+                            AlbumsPage {
+                                id: albums
                                 anchors.fill: parent
                                 live: parent.live
                                 plugin: root.plugin

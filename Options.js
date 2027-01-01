@@ -58,11 +58,12 @@ const sections = [
         { key: "startTab", type: "pick", initial: "last", choices: ["last", "home", "search", "songs", "playlists", "playing"] }
     ] },
     { id: "bar", icon: 0xF1513, options: [
-        { key: "barShow", type: "pick", initial: "title", choices: ["cover", "title", "both"] },
-        { key: "barWidth", type: "slider", initial: 140, min: 60, max: 320, step: 10, unit: "px", when: ["barShow", "!cover"] },
-        { key: "barProgress", type: "switch", initial: true },
-        { key: "barVis", type: "switch", initial: false },
-        { key: "barButtons", type: "pick", initial: "hover", choices: ["never", "hover", "always"] },
+        { key: "barStyle", type: "pick", initial: "classic", choices: ["classic", "serpantinum"] },
+        { key: "barShow", only: ["barStyle", "classic"], type: "pick", initial: "title", choices: ["cover", "title", "both"] },
+        { key: "barWidth", only: ["barStyle", "classic"], type: "slider", initial: 140, min: 60, max: 320, step: 10, unit: "px", when: ["barShow", "!cover"] },
+        { key: "barProgress", only: ["barStyle", "classic"], type: "switch", initial: true },
+        { key: "barVis", only: ["barStyle", "classic"], type: "switch", initial: false },
+        { key: "barButtons", only: ["barStyle", "classic"], type: "pick", initial: "hover", choices: ["never", "hover", "always"] },
         { key: "barMiddle", type: "pick", initial: "toggle", choices: ["toggle", "next", "love", "none"] },
         { key: "barRight", type: "pick", initial: "mini", choices: ["mini", "settings", "next", "none"] },
         { key: "barScroll", type: "pick", initial: "volume", choices: ["volume", "songs", "none"] },
@@ -85,6 +86,11 @@ const sections = [
         { key: "format", type: "pick", initial: "best", choices: ["best", "m4a", "mp3"] },
         { key: "results", type: "slider", initial: 20, min: 10, max: 50, step: 5, unit: "" },
         { key: "atOnce", type: "slider", initial: 2, min: 1, max: 6, step: 1, unit: "" }
+    ] },
+    { id: "jellyfin", icon: 0xF048B, options: [
+        { key: "jellyfinUrl", type: "text", initial: "" },
+        { key: "jellyfinKey", type: "text", initial: "" },
+        { key: "jellyfinUser", type: "text", initial: "" }
     ] }
 ];
 
@@ -161,6 +167,7 @@ function parse(key, text) {
 }
 
 function shown(option, all) {
+    if (option.only && all[option.only[0]] !== option.only[1]) return false;
     if (!option.when) return true;
     const wanted = option.when[1], now = all[option.when[0]];
     return typeof wanted === "string" && wanted.charAt(0) === "!" ? now !== wanted.slice(1) : now === wanted;

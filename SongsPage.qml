@@ -142,7 +142,7 @@ Item {
                     }
                     HoldDelete {
                         id: bin
-                        present: row.hovered
+                        present: row.hovered && row.modelData.indexOf("jellyfin:") !== 0
                         plugin: root.plugin
                         baseColor: root.look.surface2
                         onTriggered: root.main.remove(row.modelData)
