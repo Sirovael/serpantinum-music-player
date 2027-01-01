@@ -47,6 +47,10 @@ Only download what you are allowed to.
 
 The player uses the shell's own buttons, text fields, seek bar, font and colours, and follows the opacity, blur and liquid glass of your theme. Playback shows up as a normal media player, so media keys and Serpantinum's own music popup work with it.
 
+## Jellyfin
+
+Enter the server address and an API key (Jellyfin dashboard > API keys) in Settings > Jellyfin. The server's songs then show beside your local files. An **Albums** page appears with a server, or when local files have an album tag or lie in a subfolder, which then counts as an album. Favorites are those of your Jellyfin user, and the heart changes them on the server. With several users on the server, enter yours. The key gives full access to your server and is kept as plain text in the plugin's settings. Searches for lyrics and covers go to that server.
+
 ## Settings
 
 There are 65 settings and 8 ready-made looks. Open them with the cog in the player, or in Settings > Plugins > Music player. Both show the same page.
@@ -73,7 +77,7 @@ There are 65 settings and 8 ready-made looks. Open them with the cog in the play
 | Up, Down | Volume |
 | M | Mute |
 | L, S, R | Love, shuffle, repeat |
-| Tab, 1 to 6 | Change the page |
+| Tab, 1 to 6 (7 with albums) | Change the page |
 | / or Ctrl+F | Search |
 | Enter in the Songs search | Play what was found |
 

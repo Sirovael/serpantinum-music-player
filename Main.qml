@@ -39,8 +39,11 @@ PluginMain {
     property string lastPath: ""    // what played last, and where to go on in it
     property real lastPosition: 0
     property int _loud: 60          // the volume before it was muted
-    property int tab: 0             // home, search, songs, playlists, playing, settings
-    readonly property var tabs: ["home", "search", "songs", "playlists", "playing", "settings"]
+    property int tab: 0             // home, search, songs, playlists, playing, settings, albums
+    readonly property var tabs: ["home", "search", "songs", "playlists", "playing", "settings", "albums"]
+    readonly property bool hasJellyfin: String(look.all.jellyfinUrl) !== "" && String(look.all.jellyfinKey) !== ""
+    readonly property bool hasAlbums: hasJellyfin || songs.some(song => song.album !== "")
+    onHasAlbumsChanged: if (!hasAlbums && tab === 6) tab = 0
     property var recentSearches: []
     property real listened: 0       // seconds, all songs together
 
@@ -155,7 +158,7 @@ PluginMain {
     // What the helper needs to know from the settings
     readonly property string config: JSON.stringify({
         "cmd": "config", "online": online, "results": look.all.results, "atOnce": look.all.atOnce, "format": look.all.format, "lyricsOnline": look.all.lyricsOnline,
-        "tidyNames": look.all.tidyNames, "bass": look.all.bassGain, "treble": look.all.trebleGain, "loudness": look.all.loudness, "speed": look.all.playSpeed / 100
+        "tidyNames": look.all.tidyNames, "jellyfinUrl": look.all.jellyfinUrl, "jellyfinKey": look.all.jellyfinKey, "jellyfinUser": look.all.jellyfinUser, "bass": look.all.bassGain, "treble": look.all.trebleGain, "loudness": look.all.loudness, "speed": look.all.playSpeed / 100
     }) + "\n"
     onConfigChanged: telling.restart()
 
@@ -286,6 +289,10 @@ PluginMain {
 
     function problemText(kind) {
         const known = {
+            "jellyfin": plugin.t("err_jellyfin", "Can't reach the Jellyfin server"),
+            "jellyfin_auth": plugin.t("err_jellyfin_auth", "Jellyfin refused the API key"),
+            "jellyfin_user": plugin.t("err_jellyfin_user", "Set your Jellyfin user name to see your favorites"),
+            "jellyfin_love": plugin.t("err_jellyfin_love", "Couldn't change the favorite on Jellyfin"),
             "blocked": plugin.t("err_blocked", "YouTube wants to check you're not a robot. Wait a while and try again."),
             "offline": plugin.t("err_offline", "No internet connection"),
             "network": plugin.t("err_network", "Allow this plugin to use the network in Settings > Plugins"),

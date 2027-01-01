@@ -85,6 +85,11 @@ const sections = [
         { key: "format", type: "pick", initial: "best", choices: ["best", "m4a", "mp3"] },
         { key: "results", type: "slider", initial: 20, min: 10, max: 50, step: 5, unit: "" },
         { key: "atOnce", type: "slider", initial: 2, min: 1, max: 6, step: 1, unit: "" }
+    ] },
+    { id: "jellyfin", icon: 0xF048B, options: [
+        { key: "jellyfinUrl", type: "text", initial: "" },
+        { key: "jellyfinKey", type: "text", initial: "" },
+        { key: "jellyfinUser", type: "text", initial: "" }
     ] }
 ];
 

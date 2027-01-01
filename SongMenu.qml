@@ -37,9 +37,8 @@ Item {
             { "icon": Icons.playNext, "text": plugin.t("play_next", "Play next"), "run": () => main.queueNext(own) },
             { "icon": Icons.queue, "text": plugin.t("queue_add", "Add to queue"), "run": () => main.queueAdd(own) },
             { "icon": own.loved ? Icons.heart : Icons.heartOff, "text": own.loved ? plugin.t("unlove", "Remove from loved") : plugin.t("love", "Love"), "run": () => main.love(own) },
-            { "icon": Icons.playlistAdd, "text": plugin.t("add_to_playlist", "Add to playlist"), "run": () => root.pickRequested(own) },
-            { "icon": Icons.folder, "text": plugin.t("show_file", "Show in folder"), "run": () => main.show(own) }
-        ].concat(others ? [{ "icon": Icons.artist, "text": plugin.t("more_by", "More by {artist}").replace("{artist}", own.artist), "run": () => root.artistRequested(own.artist) }] : [], more);
+            { "icon": Icons.playlistAdd, "text": plugin.t("add_to_playlist", "Add to playlist"), "run": () => root.pickRequested(own) }
+        ].concat(own.path.indexOf("jellyfin:") === 0 ? [] : [{ "icon": Icons.folder, "text": plugin.t("show_file", "Show in folder"), "run": () => main.show(own) }], others ? [{ "icon": Icons.artist, "text": plugin.t("more_by", "More by {artist}").replace("{artist}", own.artist), "run": () => root.artistRequested(own.artist) }] : [], more);
     }
 
     MouseArea {

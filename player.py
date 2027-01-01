@@ -26,6 +26,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from jellyfin import PREFIX, Jellyfin
+
 AUDIO = {".mp3", ".m4a", ".opus", ".ogg", ".oga", ".flac", ".wav", ".aac", ".wma", ".aiff", ".ape", ".wv"}
 MPRIS = ("/usr/lib/mpv-mpris/mpris.so", "/usr/lib/mpv/scripts/mpris.so", "/etc/mpv/scripts/mpris.so",
          "/usr/share/mpv/scripts/mpris.so", "/usr/lib64/mpv/mpris.so")
@@ -69,6 +71,12 @@ def music_dir():
     except OSError:
         pass
     return Path.home() / "Music"
+
+
+def number(tag):
+    """"3/12" is track 3."""
+    found = re.match(r"\s*(\d+)", str(tag or ""))
+    return int(found[1]) if found else 0
 
 
 def split_name(title, channel):
@@ -184,6 +192,10 @@ class Library:
         self.lists = read_json(self.lists_file, [])
         self.songs = {}
         self.tidy = True
+        self.online = True
+        self.jellyfin = Jellyfin(cache)
+        self.syncing = asyncio.Lock()
+        self.loved_meanwhile = {}       # hearts clicked while the server was being asked
         self.lock = asyncio.Lock()
         self.ready = asyncio.Event()
 
@@ -212,6 +224,7 @@ class Library:
             await run("ffmpeg", "-v", "error", "-nostdin", "-y", "-i", "file:" + path, "-an", "-frames:v", "1",
                       "-vf", "scale='min(600,iw)':-2", "-q:v", "3", "file:" + str(cover))
         return {"stamp": [stat.st_mtime, stat.st_size], "title": title, "artist": artist, "album": tags.get("album", ""),
+                "albumArtist": tags.get("album_artist", ""), "v": 2, "track": number(tags.get("track")), "disc": number(tags.get("disc")) or 1,
                 "seconds": round(float(info.get("format", {}).get("duration") or 0))}
 
     async def scan(self):
@@ -238,7 +251,7 @@ class Library:
             async with gate:
                 return path, await self.probe(path, stat)
 
-        new = [(p, s) for p, s in found.items() if self.seen.get(p, {}).get("stamp") != [s.st_mtime, s.st_size]]
+        new = [(p, s) for p, s in found.items() if self.seen.get(p, {}).get("stamp") != [s.st_mtime, s.st_size] or self.seen[p].get("v") != 2]
         new.sort(key=lambda entry: -entry[1].st_mtime)
         many = len(new) > 24
         for start in range(0, len(new), 24):
@@ -272,6 +285,11 @@ class Library:
         self.tell()
         say("scan", done=0, total=0)
 
+    def folder_of(self, path):
+        """The name of the folder a song lies in, which is its album when the file names none."""
+        folder = Path(path).parent
+        return "" if folder == self.music else folder.name
+
     def build(self, found):
         by_path = {path: vid for vid, path in self.ids.items()}
         self.songs = {}
@@ -281,25 +299,121 @@ class Library:
             title, artist = tidy(s["title"], s["artist"]) if self.tidy else (s["title"], s["artist"])
             cover = self.cover_file(path)
             self.songs[path] = {
-                "path": path, "title": title, "artist": artist, "album": s["album"], "seconds": s["seconds"],
+                "path": path, "title": title, "artist": artist, "album": s["album"] or self.folder_of(path), "seconds": s["seconds"],
+                "albumId": "", "albumArtist": s.get("albumArtist", ""), "track": s.get("track", 0), "disc": s.get("disc", 1),
                 "added": s["stamp"][0], "id": by_path.get(path, ""), "colour": s.get("colour", ""),
                 "cover": str(cover) if cover.exists() else ""}
+        self.add_remote()
 
     async def config(self, values):
+        self.online = bool(values.get("online", True))
+        moved = self.jellyfin.configure(values.get("jellyfinUrl"), values.get("jellyfinKey"), values.get("jellyfinUser"))
         wanted = bool(values.get("tidyNames", True))
-        if wanted == self.tidy:
-            return
-        self.tidy = wanted
-        if self.ready.is_set():
+        changed, self.tidy = moved or wanted != self.tidy, wanted
+        if moved:       # before anything waits, so a first "play" already finds these songs
+            self.songs = {p: s for p, s in self.songs.items() if not p.startswith(PREFIX)}
+            self.add_remote()
+        if changed and self.ready.is_set():
             async with self.lock:
                 self.build(dict.fromkeys(self.songs))
                 self.tell()
+        if moved:
+            await self.sync()
+
+    def add_remote(self):
+        for path, song in self.jellyfin.items.items():
+            cover = self.covers / f"jf-{song['image']}.jpg"
+            self.songs[path] = {**{k: v for k, v in song.items() if k != "image"}, "path": path, "id": "",
+                                "colour": read_json(cover.with_suffix(".json"), {}).get("colour", ""),
+                                "cover": str(cover) if song["image"] and cover.exists() else ""}
+
+    async def sync(self):
+        """Ask the server for its songs, then for the pictures that are still missing."""
+        server = self.jellyfin
+        if not server.set_up or not self.online:
+            return
+        async with self.syncing:
+            url = server.url
+            self.loved_meanwhile = {}
+            try:
+                found = await asyncio.to_thread(server.fetch)
+            except urllib.error.HTTPError as error:
+                say("notice", kind="jellyfin_auth" if error.code in (401, 403) else "jellyfin")
+                return
+            except (OSError, ValueError, KeyError):
+                say("notice", kind="jellyfin")
+                return
+            if url != server.url:
+                return
+            for path, value in self.loved_meanwhile.items():
+                if path in found and "favorite" in found[path]:
+                    found[path]["favorite"] = value
+            if found and not server.user:
+                say("notice", kind="jellyfin_user")
+            server.items = found
+            server.save()
+            await self.refresh_remote()
+            gate = asyncio.Semaphore(4)
+
+            async def picture(image):
+                target = self.covers / f"jf-{image}.jpg"
+                if target.exists():
+                    return False
+                async with gate:
+                    if not self.online:
+                        return False
+                    try:
+                        data = await asyncio.to_thread(server.read, f"/Items/{image}/Images/Primary", maxWidth=600, format="Jpg")
+                    except OSError:
+                        return False
+                    target.write_bytes(data)
+                    _, out, _ = await run("ffmpeg", "-v", "error", "-nostdin", "-i", "file:" + str(target),
+                                          "-frames:v", "1", "-vf", "scale=24:24", "-f", "rawvideo", "-pix_fmt", "rgb24", "-")
+                    write_json(target.with_suffix(".json"), {"colour": main_colour(out)})
+                    return True
+
+            images = sorted({s["image"] for s in found.values() if s["image"]})
+            for start in range(0, len(images), 24):
+                if any(await asyncio.gather(*(picture(i) for i in images[start:start + 24]))):
+                    await self.refresh_remote()
+
+    async def love(self, path, value):
+        server = self.jellyfin
+        song = server.items.get(path)
+        if not song or "favorite" not in song or not server.user:
+            self.note(path, loved=value)        # a local file, or no user to ask for
+            return
+
+        def show(value):
+            self.loved_meanwhile[path] = value
+            for entry in (server.items.get(path), self.songs.get(path)):
+                if entry:
+                    entry["favorite"] = value
+            self.tell()
+
+        if not self.online:
+            say("notice", kind="network")
+            return
+        before = song["favorite"]
+        show(value)
+        try:
+            await asyncio.to_thread(server.favorite, path, value)
+            server.save()
+        except (OSError, ValueError):
+            show(before)
+            say("notice", kind="jellyfin_love")
+
+    async def refresh_remote(self):
+        async with self.lock:
+            self.songs = {p: s for p, s in self.songs.items() if not p.startswith(PREFIX)}
+            self.add_remote()
+            self.tell()
 
     def tell(self):
         songs = []
         for song in sorted(self.songs.values(), key=lambda s: -s["added"]):
             own = self.stats["songs"].get(song["path"], {})
-            songs.append({**song, "plays": own.get("plays", 0), "last": own.get("last", 0), "loved": own.get("loved", False)})
+            songs.append({**song, "plays": own.get("plays", 0), "last": own.get("last", 0), "loved": song.get("favorite", own.get("loved", False))})
         say("library", folder=str(self.music), songs=songs, listened=self.stats["seconds"])
 
     def note(self, path, **values):
@@ -368,7 +482,7 @@ class Library:
 
     async def remove(self, path):
         """Move a song to the trash. Only songs of the library, never another file."""
-        if path not in self.songs:
+        if path not in self.songs or path.startswith(PREFIX):
             return False
         code, _, err = await run("gio", "trash", "--", path) if shutil.which("gio") else (1, b"", "")
         if code != 0:
@@ -409,6 +523,8 @@ class Lyrics:
             say("lyrics", path=path, lines=lines, timed=any(line[0] >= 0 for line in lines), source=source)
 
     async def own(self, path):
+        if path.startswith(PREFIX):
+            return await asyncio.to_thread(self.library.jellyfin.lyrics, path) if self.library.online else ""
         try:
             return Path(path).with_suffix(".lrc").read_text("utf-8", "replace")
         except OSError:
@@ -815,6 +931,7 @@ class Player:
         self.fading = False
         self.sound = {}
         self.going = asyncio.Event()
+        self.streams = {}   # address given to mpv: the song's path
 
     def here(self):
         """Where the song is now, worked out from the last time mpv said it."""
@@ -873,6 +990,21 @@ class Player:
                 counted = True
                 self.library.played(path)
 
+    async def load(self, path, flags):
+        """Give mpv a song. The key of a server goes in a header, so it never shows in an address."""
+        server = self.library.jellyfin
+        if not path.startswith(PREFIX):
+            return await self.ask("loadfile", path, flags)
+        if not self.library.online:
+            say("notice", kind="network")
+            return None
+        url = server.stream(path)
+        self.streams[url] = path
+        await self.ask("set_property", "http-header-fields", [server.header()])
+        song = self.library.songs.get(path, {})
+        title = " - ".join(filter(None, (song.get("artist"), song.get("title"))))
+        return await self.ask({"name": "loadfile", "url": url, "flags": flags, "options": {"force-media-title": title}})
+
     async def begin(self):
         if self.proc and self.proc.returncode is None:
             return True
@@ -912,7 +1044,7 @@ class Player:
         self.number += 1
         answer = self.waiting[self.number] = asyncio.get_running_loop().create_future()
         try:
-            self.writer.write(json.dumps({"command": command, "request_id": self.number}).encode() + b"\n")
+            self.writer.write(json.dumps({"command": command[0] if isinstance(command[0], dict) else command, "request_id": self.number}).encode() + b"\n")
             await self.writer.drain()
             return await asyncio.wait_for(answer, 5)
         except (OSError, asyncio.TimeoutError):
@@ -942,6 +1074,8 @@ class Player:
         self.tell()
 
     def changed(self, name, value):
+        if name == "path":
+            value = self.streams.get(value, value)
         if name == "pause":
             self.place(self.here())
             self.paused = bool(value)
@@ -1001,6 +1135,14 @@ class Player:
         if not paths:
             return
         index = max(0, min(index, len(paths) - 1))
+        if not self.library.online:
+            # a server song must not even wait in mpv's list, which would ask for it when its turn comes
+            if paths[index].startswith(PREFIX):
+                say("notice", kind="network")
+                return
+            wanted = paths[index]
+            paths = [p for p in paths if not p.startswith(PREFIX)]
+            index = paths.index(wanted)
         async with self.lock:
             if not await self.begin():
                 return
@@ -1010,7 +1152,7 @@ class Player:
             now = self.queue.index(paths[index])
             if begin:
                 await self.ask("set_property", "start", str(begin))
-            await self.ask("loadfile", self.queue[now], "replace")
+            await self.load(self.queue[now], "replace")
             await self.ask("set_property", "pause", False)
             if begin:       # only for this song, so not before it has begun
                 for _ in range(40):
@@ -1032,10 +1174,26 @@ class Player:
         random.shuffle(rest)
         return [first] + rest
 
+    async def cut_off(self):
+        """The network was taken away: stop a server song, and drop the ones that wait."""
+        async with self.lock:
+            if not any(p.startswith(PREFIX) for p in self.queue):
+                return
+            self.order = [p for p in self.order if not p.startswith(PREFIX)]
+            self.queue = [p for p in self.queue if not p.startswith(PREFIX)]
+            if self.path.startswith(PREFIX):
+                self.queue, self.order = [], []
+                await self.ask("stop")
+                say("notice", kind="network")
+            elif self.path in self.queue:
+                await self.ask("playlist-clear")
+                await self.around(self.queue.index(self.path))
+        self.tell()
+
     async def around(self, now):
         """Put the rest of the queue around the song that plays, without interrupting it."""
         for path in self.queue[:now] + self.queue[now + 1:]:
-            await self.ask("loadfile", path, "append")
+            await self.load(path, "append")
         if now:
             await self.ask("playlist-move", 0, now + 1)
 
@@ -1096,12 +1254,15 @@ class Player:
         """Play a song next, or after everything else."""
         if path not in self.library.songs or path == self.path:
             return
+        if path.startswith(PREFIX) and not self.library.online:
+            say("notice", kind="network")
+            return
         if not self.path:
             await self.play([path], 0)
             return
         async with self.lock:
             if path not in self.queue:
-                await self.ask("loadfile", path, "append")
+                await self.load(path, "append")
                 self.queue.append(path)
                 self.order.insert(self.order.index(self.path) + 1 if after else len(self.order), path)
             old, now = self.queue.index(path), self.queue.index(self.path)
@@ -1178,7 +1339,7 @@ async def show(path):
 async def handle(cmd, library, downloads, player, lyrics):
     name = cmd.get("cmd")
     if name == "scan":
-        await library.scan()
+        await asyncio.gather(library.scan(), library.sync())
     elif name == "search":
         await downloads.search(str(cmd["query"]))
     elif name == "download":
@@ -1200,12 +1361,15 @@ async def handle(cmd, library, downloads, player, lyrics):
         downloads.config(cmd)
         lyrics.online = downloads.online and bool(cmd.get("lyricsOnline"))
         await player.config(cmd)
+        library.online = bool(cmd.get("online", True))
+        if not library.online:
+            await player.cut_off()
         await library.config(cmd)
     elif name == "lyrics":
         await lyrics.find(cmd["path"])
     elif name == "love" and cmd["path"] in library.songs:
-        library.note(cmd["path"], loved=bool(cmd["value"]))
-    elif name == "show" and cmd["path"] in library.songs:
+        await library.love(cmd["path"], bool(cmd["value"]))
+    elif name == "show" and cmd["path"] in library.songs and not cmd["path"].startswith(PREFIX):
         await show(cmd["path"])
     elif name == "forget-searches":
         downloads.remember("")
