@@ -21,7 +21,7 @@ float stretch(vec2 form, float angle) {
 
 float lean(vec2 form) {
     // Bars stand upright on the outline, but never so much that they meet in a hollow
-    return min(1.0, 0.8 / max(0.001, form.y * form.x * form.x));
+    return min(1.0, 0.8 / max(0.001, abs(form.y) * form.x * form.x));
 }
 
 void onCookie(float angle, out vec2 point, out vec2 way) {

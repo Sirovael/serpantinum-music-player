@@ -90,7 +90,10 @@ PluginMain {
     property int readers: 0
     property int lyricLine: -1
     onReadersChanged: _askLyrics()
-    onPathChanged: _askLyrics()
+    onPathChanged: {
+        songsSeen++;
+        _askLyrics();
+    }
 
     // Pause after some time, or at the end of the song
     property real sleepAt: 0
@@ -99,6 +102,9 @@ PluginMain {
 
     // Which way the last change of song went, for the animations
     property int way: 1
+    // The shape of the cover on the bar button: the chosen one, or the next one with every song
+    property int songsSeen: 0
+    readonly property var barForm: Options.shapes[String(look.all.barShape)] || Options.shapes[Options.turns[songsSeen % Options.turns.length]]
     readonly property var sound: ears.item
     readonly property real bass: sound ? sound.bass * Math.min(1.5, look.beat) : 0
     readonly property real kick: sound ? sound.kick * look.beat : 0

@@ -75,7 +75,7 @@ Item {
         sourceComponent: Cookie {
             readonly property var own: root.style === "shape" ? root.form : root.style === "vinyl" ? [18, 0.02] : [4, 0.05]
             color: Qt.alpha(root.look.accent, 0.24)
-            form: root.moving ? [own[0], own[1] + 0.035] : [own[0], own[1] * 0.4]
+            form: root.moving ? [own[0], own[1] + (own[1] < 0 ? -0.035 : 0.035)] : [own[0], own[1] * 0.4]
 
             RotationAnimation on rotation {
                 running: root.moving && root.visible && root.look.moves

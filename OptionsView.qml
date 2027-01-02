@@ -50,7 +50,7 @@ Column {
             visible: swatch.on
             color: Qt.alpha(root.look.accentText, 0.9)
             form: swatch.form
-            rotation: 20
+            rotation: swatch.form[1] < 0 ? 0 : 20       // the straight square stays straight
         }
         Cookie {
             anchors.centerIn: parent
@@ -58,7 +58,7 @@ Column {
             height: width
             color: swatch.tone
             form: swatch.form
-            rotation: swatch.on ? 200 : 20
+            rotation: swatch.form[1] < 0 ? 0 : swatch.on ? 200 : 20
             Behavior on rotation { NumberAnimation { duration: root.look.ms(700); easing.type: Easing.OutBack } }
         }
         PluginIcon {

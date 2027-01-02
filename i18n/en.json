@@ -355,7 +355,7 @@
   "opt_barProgress": "Ring around the cover",
   "opt_barProgress_more": "Shows how far the song is",
   "opt_barVis": "Sound bars in the bar",
-  "opt_barButtons": "Play and next in the bar",
+  "opt_barButtons": "Controls in the bar",
   "opt_barButtons_never": "Never",
   "opt_barButtons_hover": "Under the pointer",
   "opt_barButtons_always": "Always",
@@ -456,5 +456,10 @@
   "opt_source": "Search for songs in",
   "opt_source_all": "All",
   "opt_source_youtube": "YouTube Music",
-  "opt_source_soundcloud": "SoundCloud"
+  "opt_source_soundcloud": "SoundCloud",
+  "opt_barStyle": "Bar button style",
+  "opt_barStyle_classic": "Classic",
+  "opt_barStyle_media": "Media strip",
+  "opt_barShape": "Cover shape on the bar button",
+  "opt_barShape_more": "Changing takes a new shape for every song"
 }
