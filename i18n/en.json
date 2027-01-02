@@ -355,7 +355,7 @@
   "opt_barProgress": "Ring around the cover",
   "opt_barProgress_more": "Shows how far the song is",
   "opt_barVis": "Sound bars in the bar",
-  "opt_barButtons": "Play and next in the bar",
+  "opt_barButtons": "Controls in the bar",
   "opt_barButtons_never": "Never",
   "opt_barButtons_hover": "Under the pointer",
   "opt_barButtons_always": "Always",
@@ -438,5 +438,10 @@
   "err_server": "Jellyfin didn't start. Nothing else was changed.",
   "err_server_sum": "The download isn't the file it should be, so it was thrown away",
   "err_server_kind": "There is no ready-made Jellyfin for this kind of computer",
-  "err_server_systemd": "This needs systemd, which doesn't run here"
+  "err_server_systemd": "This needs systemd, which doesn't run here",
+  "opt_barStyle": "Bar button style",
+  "opt_barStyle_classic": "Classic",
+  "opt_barStyle_media": "Media strip",
+  "opt_barShape": "Cover shape on the bar button",
+  "opt_barShape_more": "Changing takes a new shape for every song"
 }

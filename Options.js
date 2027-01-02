@@ -58,8 +58,10 @@ const sections = [
         { key: "startTab", type: "pick", initial: "last", choices: ["last", "home", "search", "songs", "playlists", "playing"] }
     ] },
     { id: "bar", icon: 0xF1513, options: [
+        { key: "barStyle", type: "pick", initial: "classic", choices: ["classic", "media"] },
         { key: "barShow", type: "pick", initial: "title", choices: ["cover", "title", "both"] },
         { key: "barWidth", type: "slider", initial: 140, min: 60, max: 320, step: 10, unit: "px", when: ["barShow", "!cover"] },
+        { key: "barShape", type: "shape", initial: "auto" },
         { key: "barProgress", type: "switch", initial: true },
         { key: "barVis", type: "switch", initial: false },
         { key: "barButtons", type: "pick", initial: "hover", choices: ["never", "hover", "always"] },
@@ -112,9 +114,9 @@ const looks = [
 
 const shapes = {
     cookie: [10, 0.055], flower: [6, 0.1], clover: [4, 0.13], star: [5, 0.12], burst: [16, 0.07],
-    scallop: [12, 0.045], pebble: [3, 0.07], square: [4, 0.055], circle: [1, 0]
+    scallop: [12, 0.045], pebble: [3, 0.07], square: [4, 0.055], straight: [4, -0.055], circle: [1, 0]
 };
-const turns = ["cookie", "flower", "scallop", "clover", "star", "burst", "pebble"];
+const turns = ["cookie", "flower", "scallop", "clover", "star", "burst", "pebble", "straight"];
 
 function lookValues(id) {
     const look = looks.find(l => l.id === id);
