@@ -10,7 +10,7 @@ BarFace {
     readonly property var inner: face.item
 
     // what the bar asks of a module comes from the chosen style
-    readonly property real targetLength: !inner ? 0 : isVertical ? inner.implicitHeight : inner.implicitWidth
+    readonly property real targetLength: !inner || inner.gone ? 0 : isVertical ? inner.implicitHeight : inner.implicitWidth
     implicitWidth: inner ? inner.implicitWidth : 0
     implicitHeight: inner ? inner.implicitHeight : 0
 
